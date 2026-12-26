@@ -172,6 +172,14 @@
     color:white;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:var(--shadow)}
   #target3d:after{content:'';position:absolute;left:calc(50% - 6px);bottom:-7px;
     border:6px solid transparent;border-top:7px solid #afffcd;border-bottom:0}
+  #approach{position:absolute;top:111px;left:50%;transform:translateX(-50%);pointer-events:none;
+    background:rgba(8,18,30,.88);color:white;border-radius:var(--r-sm);overflow:hidden;
+    font-size:13px;font-variant-numeric:tabular-nums;padding:7px 11px;white-space:nowrap}
+  #gap{color:#afffcd;margin-right:9px}
+  #holdBar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#74efbb;transform-origin:left}
+  @media(max-height:690px){
+    #wrap.spatial #approach:not([hidden]) + #goalTip{top:150px;bottom:auto}
+  }
   #goalTip{top:auto;bottom:calc(185px + env(safe-area-inset-bottom,0px));width:max-content;max-width:54%}
   .twin #goalTip{left:32%;max-width:52%}
   .hud{flex-direction:row;align-items:center}
@@ -324,6 +332,7 @@
       <canvas id="perspective"></canvas>
       <canvas id="sea"></canvas>
       <div id="target3d" hidden></div>
+      <div id="approach" hidden><b id="gap"></b><span id="approachHint"></span><i id="holdBar"></i></div>
       <div id="goalTip"></div>
       <div class="hud">
         <div class="chip2">⏱ <b id="hudTime">0:00</b></div>
@@ -725,21 +734,23 @@ function resolveHit(S, p, n, depth, ob){
 
 /* ── цель ── */
 function angDiff(a,b){ var d=(a-b)%(2*Math.PI); if(d>Math.PI)d-=2*Math.PI; if(d<-Math.PI)d+=2*Math.PI; return Math.abs(d); }
-function checkGoal(S, dt){
+var HOLD_SECONDS = 1.2;
+function goalStatus(S){
   var z=S.sc.zone;
-  if (!z || S.done) return;
   var P=worldPoly(S), inside=P.every(function(p){ return p.x>=z.x-0.3 && p.x<=z.x+z.w+0.3 && p.y>=z.y-0.3 && p.y<=z.y+z.h+0.3; });
-  var headOk = z.head.some(function(hh){ return angDiff(S.psi,hh)<z.tol; });
+  var error = Math.min.apply(null, z.head.map(function(hh){ return angDiff(S.psi,hh); }));
   var slow = Math.abs(S.u)<0.12 && Math.abs(S.v)<0.12 && Math.abs(S.r)<2.5*DEG;
-  var reachOk = true;
-  if (z.reach){
-    var best=1e9;
-    P.forEach(function(p){ best=Math.min(best, Math.abs(z.reach.edge-p.y)); });
-    reachOk = best < z.reach.dist;
-  }
-  if (inside && headOk && slow && reachOk){
+  var gap=Infinity;
+  if (z.reach) P.forEach(function(p){ gap=Math.min(gap, Math.abs(z.reach.edge-p.y)); });
+  return {inside:inside, error:error, headOk:error<z.tol, slow:slow, gap:gap, reachOk:!z.reach || gap<z.reach.dist};
+}
+function checkGoal(S, dt){
+  if (!S.sc.zone || S.done) return;
+  var status=goalStatus(S);
+  S.approach=status;
+  if (status.inside && status.headOk && status.slow && status.reachOk){
     S.zoneHold += dt;
-    if (S.zoneHold>1.2){ S.done=true; S.failed=false; showResult(); }
+    if (S.zoneHold>HOLD_SECONDS){ S.done=true; S.failed=false; showResult(); }
   } else S.zoneHold=0;
 }
 
@@ -1371,6 +1382,6 @@ if (window.Icons) Icons.hydrate();
 document.getElementById("game").addEventListener("touchmove",
   function(e){ e.preventDefault(); }, {passive:false});
 </script>
-<script src="dock3d/ui.js?v=1"></script>
+<script src="dock3d/ui.js?v=2"></script>
 </body>
 </html>

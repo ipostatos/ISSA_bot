@@ -21,6 +21,8 @@ const { newSim, step } = pageCode(
     'closestOnSeg',
     'resolveHit',
     'angDiff',
+    'HOLD_SECONDS',
+    'goalStatus',
     'checkGoal',
   ],
   {
@@ -63,3 +65,33 @@ for (cfg.hull of ['sail', 'cat', 'pow']) {
 console.log(
   'dock OK: 3 корпуса × 4 сценария, якорь, швартовы и оценка манёвра.',
 )
+
+// Заход в бокс от старта в штиль. Только две машинки газа, без правки
+// координат, курса или скоростей. Длительности в шагах физики (60 Гц).
+cfg.hull = 'cat'
+cfg.scen = 'box'
+const boat = newSim()
+boat.started = true
+const before = results
+function engines(ticks, port, starboard = port) {
+  boat.thrT = [port, starboard]
+  for (let i = 0; i < ticks && !boat.done; i++) step(boat, 1 / 60)
+}
+engines(304, 0.8)
+engines(306, -0.8)
+engines(120, 0)
+assert.equal(boat.approach.headOk, false)
+engines(833, 0.5, -0.65)
+engines(108, -0.65, 0.5)
+engines(60, 0)
+assert.ok(boat.approach.headOk && !boat.approach.inside)
+engines(960, 0.7)
+assert.equal(boat.zoneHold, 0)
+engines(384, -0.85)
+assert.ok(boat.approach.slow && boat.approach.reachOk && boat.approach.inside)
+assert.ok(boat.zoneHold > 0 && !boat.done)
+engines(120, 0)
+assert.ok(boat.done && !boat.failed)
+assert.equal(boat.hits, 0)
+assert.equal(results - before, 1)
+console.log('dock OK: заход в бокс с разворотом и остановкой без касаний.')

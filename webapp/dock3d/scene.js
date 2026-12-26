@@ -145,29 +145,43 @@ export function createView(canvas, marker, sim, cfg, poly) {
     pan = 0,
     tilt = 0,
     zoom = 1,
-    drag,
     dirty = true,
     frames = 0,
     elapsed = 0
   function setCamera(index) {
+    fingers.clear()
     mode = index
     pan = 0
     tilt = 0
     zoom = 1
     dirty = true
   }
+  // Only track contacts that start on the water, never the helm or throttles.
+  const fingers = new Map()
+  function span() {
+    const [a, b] = fingers.values()
+    return Math.max(12, Math.hypot(a.x - b.x, a.y - b.y))
+  }
   canvas.onpointerdown = (e) => {
+    if (fingers.size >= 2) return
     canvas.setPointerCapture(e.pointerId)
-    drag = [e.pointerId, e.clientX, e.clientY]
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   }
   canvas.onpointermove = (e) => {
-    if (!drag || drag[0] !== e.pointerId) return
-    pan -= (e.clientX - drag[1]) * 0.008
-    tilt = clamp(tilt + (e.clientY - drag[2]) * 0.006, -0.28, 1.26)
-    drag = [e.pointerId, e.clientX, e.clientY]
+    const point = fingers.get(e.pointerId)
+    if (!point) return
+    const pinch = fingers.size === 2
+    const before = pinch && span()
+    if (!pinch) {
+      pan -= (e.clientX - point.x) * 0.008
+      tilt = clamp(tilt + (e.clientY - point.y) * 0.006, -0.28, 1.26)
+    }
+    point.x = e.clientX
+    point.y = e.clientY
+    if (pinch) zoom = clamp((zoom * before) / span(), 0.64, 1.65)
     dirty = true
   }
-  canvas.onlostpointercapture = () => (drag = null)
+  canvas.onlostpointercapture = (e) => fingers.delete(e.pointerId)
   canvas.onwheel = (e) => {
     zoom = clamp(zoom + e.deltaY * 0.001, 0.64, 1.65)
     dirty = true
@@ -216,7 +230,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     sun.position.set(s.x + 20, 34, s.y - 17)
     sun.target.position.set(s.x, 0, s.y)
     const orbit = (mode === 0 ? approach : -heading) + pan
-    camera.fov = mode === 2 ? 76 : portrait ? 55 : 49
+    camera.fov = mode === 2 ? clamp(76 * zoom, 45, 98) : portrait ? 55 : 49
     camera.updateProjectionMatrix()
     if (mode === 2) {
       camera.position
@@ -303,6 +317,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     render,
     dispose,
     setCamera,
+    cancelGesture: () => fingers.clear(),
     bearing: () => (-camera.rotation.y * 180) / Math.PI,
     invalidate() {
       dirty = true

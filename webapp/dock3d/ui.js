@@ -72,6 +72,7 @@ var dockView = (function () {
       el(id).setAttribute('aria-pressed', on)
     }
     marker.hidden = true
+    el('approach').hidden = true
     view?.invalidate()
   }
   function failed(error) {
@@ -90,6 +91,7 @@ var dockView = (function () {
     if (view) failed('WebGL context lost')
   })
   async function change(on) {
+    view?.cancelGesture()
     const token = ++request
     if (on && !view) {
       loading = true
@@ -97,7 +99,7 @@ var dockView = (function () {
       notice('dockLoading', 0)
       try {
         const [scene, ropes] = await Promise.all([
-          import('./scene.js'),
+          import('./scene.js?v=2'),
           import('./lines.js'),
         ])
         if (token !== request) return
@@ -143,6 +145,7 @@ var dockView = (function () {
   el('linesBtn').onclick = () => toggle(false)
 
   function pause(on) {
+    view?.cancelGesture()
     paused = on
     if (sim) {
       sim.thrusterDir = 0
@@ -184,10 +187,35 @@ var dockView = (function () {
     controls()
   }
 
+  function showApproach(s) {
+    const panel = el('approach')
+    const goal = s.sc.zone?.ghost
+    const a = s.approach
+    panel.hidden =
+      !a ||
+      !Number.isFinite(a.gap) ||
+      s.done ||
+      !goal ||
+      Math.hypot(s.x - goal.x, s.y - goal.y) > 1.5 * s.hull.L
+    if (panel.hidden) return
+    const gap = T('dockQuay') + ' ' + a.gap.toFixed(1) + ' ' + T('dockMeter')
+    let hint
+    if (!a.headOk)
+      hint = T('dockDeviation') + ' ' + Math.round(a.error / DEG) + '°'
+    else if (!a.inside) hint = T('dockAlign')
+    else if (!a.reachOk) hint = T('dockCloser')
+    else if (!a.slow) hint = T('dockStopMotion')
+    else hint = T('dockHold')
+    if (el('gap').textContent !== gap) el('gap').textContent = gap
+    if (el('approachHint').textContent !== hint)
+      el('approachHint').textContent = hint
+    el('holdBar').style.transform = 'scaleX(' + s.zoneHold / HOLD_SECONDS + ')'
+  }
   function render(s, dt) {
     if (!spatial) return false
     try {
       view.render(s, dt)
+      showApproach(s)
       const heading = ((Math.round(s.psi / DEG + 90) % 360) + 360) % 360
       el('course').textContent = String(heading).padStart(3, '0') + '°'
       // The 2D canvas doubles as the weather layer, never as the 3D surface.
