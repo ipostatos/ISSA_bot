@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title data-i18n="dockTitle">Швартовки · 2D-симулятор</title>
+<title data-i18n="dockTitle">Швартовки · 2D / 3D</title>
 <link rel="stylesheet" href="theme.css?v=3">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="nav.js?v=3"></script>
-<script src="i18n.dict.js?v=3"></script>
+<script src="i18n.dict.js?v=4"></script>
 <script src="i18n.js?v=3"></script>
 <script src="icons.js?v=3"></script>
 <style>
@@ -158,6 +158,78 @@
     background:rgba(8,18,30,.72); border:1px solid rgba(255,255,255,.14); color:#dcecfa;
     font-size:12px; padding:5px 10px; border-radius:9px; text-align:center; pointer-events:none;
     transition:opacity .5s}
+
+  #modePicker{display:flex;gap:8px;margin-bottom:12px}
+  #modePicker .pick{flex:1;justify-content:center;padding:11px 6px;gap:8px;font-size:14px}
+  #modePicker .pick.on{color:var(--accent)}
+  #modePicker svg{display:block;width:20px;height:20px}
+  #perspective{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  .spatial #sea{pointer-events:none}
+  .spatial #perspective{display:block}
+  #wrap:not(.spatial) #perspective,#wrap:not(.spatial) #cameraBtn,#wrap:not(.spatial) #target3d{display:none}
+  #target3d{position:absolute;transform:translate(-50%,-100%);pointer-events:none;
+    border-radius:var(--r-sm);border:1px solid #afffcd;padding:4px 11px;background:#075846e8;
+    color:white;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:var(--shadow)}
+  #target3d:after{content:'';position:absolute;left:calc(50% - 6px);bottom:-7px;
+    border:6px solid transparent;border-top:7px solid #afffcd;border-bottom:0}
+  #goalTip{top:auto;bottom:calc(185px + env(safe-area-inset-bottom,0px));width:max-content;max-width:54%}
+  .twin #goalTip{left:32%;max-width:52%}
+  .hud{flex-direction:row;align-items:center}
+  #helmTools + #topBtns{top:62px}
+  #wrap .hud .chip2{height:31px;display:flex;align-items:center;gap:4px}
+  #game .tbtn.secured{background:var(--accent);color:var(--accent-text)}
+  #helmTools{position:absolute;left:10px;top:62px;display:flex;gap:6px}
+  #helmTools button{font-size:12px;display:flex;align-items:center;gap:6px;padding:0 10px;width:max-content}
+
+  #helmTools svg,.tbtn svg{width:18px;height:18px;vertical-align:middle}
+  #topBtns{gap:5px}
+  .tbtn:disabled{opacity:.55}
+  #pauseLayer{position:absolute;inset:0;background:#061b2b70;backdrop-filter:blur(3px);
+    display:grid;place-items:center}
+  #pauseLayer .card{width:min(86%,310px);text-align:center}
+  #pauseLayer .btn{margin-top:10px}
+  #pauseLayer .ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+  .chip2 svg{vertical-align:middle}
+  #game .tbtn,#game .chip2,#game #windHud{background-color:rgba(8,18,30,.82)}
+  #cameraBtn{color:#fff}
+  @media(max-width:490px){
+    #helmTools button{width:40px;padding:0;justify-content:center}
+    #helmTools [data-i18n],.hud [data-i18n="dockSpeed"]{display:none}
+    #wrap .chip2,#windHud{padding:5px 7px}
+    #wrap .hud{gap:4px}
+    #wrap.twin #goalTip{left:9px;transform:none;max-width:calc(100% - 155px)}
+    #wrap .lever{height:min(27vh,225px)}
+    #wrap #leftCol{width:calc(100vw - 100px)}
+    #wrap.twin #leftCol{width:calc(100vw - 155px)}
+    #wrap.spatial .gbtn{display:grid;place-items:center}
+    #wrap.spatial #thrRow{gap:6px}
+    .gbtn{flex:1;max-width:68px}
+  }
+  @media(max-width:359px){
+    #topBtns{gap:3px;right:6px}
+    #helmTools{left:6px;gap:3px}
+    .tbtn,#helmTools button{width:38px}
+    #windHud{gap:2px;right:6px}
+    .hud{left:6px}
+    #wrap .chip2{padding:5px}
+  }
+  @media(max-height:690px) and (orientation:portrait){
+    #wrap .lever{height:24vh}
+    #wrap.spatial.twin #goalTip{max-width:90%;left:50%;transform:translateX(-50%)}
+    #wrap.spatial #goalTip{bottom:auto;top:109px}
+    #wrap.spatial #goalTip.intro{display:none}
+    #rightCol,#leftCol{bottom:max(9px,env(safe-area-inset-bottom))}
+  }
+  @media(max-height:500px) and (orientation:landscape){
+    #helmTools{display:flex;top:56px;left:9px}
+    #helmTools button{height:36px}
+    #wrap #goalTip{top:110px;bottom:auto;left:50%;max-width:46%}
+
+    #rightCol,#leftCol{bottom:max(7px,env(safe-area-inset-bottom))}
+    #leftCol{width:min(35vw,230px)}
+    .lever{height:min(36vh,calc(100vh - 174px))}
+    #stopBtn{height:42px}
+  }
 </style>
 </head>
 <body>
@@ -166,6 +238,10 @@
     <h1>⚓ <span data-i18n="dockH1"></span></h1>
     <p class="sub" data-i18n="dockSub"></p>
 
+    <div id="modePicker">
+      <button class="pick on" data-mode="2d" aria-pressed="true"><span data-icon="map"></span><b data-i18n="dockPlan"></b></button>
+      <button class="pick" data-mode="3d" aria-pressed="false"><span data-icon="sailboat"></span><b data-i18n="dockVolume"></b></button>
+    </div>
     <div class="section-t" data-i18n="dockHullT"></div>
     <div class="cards" id="hullCards">
       <button class="pick on" data-hull="sail">
@@ -245,11 +321,14 @@
   <!-- ── ИГРА ── -->
   <section id="game" class="hidden">
     <div id="wrap">
+      <canvas id="perspective"></canvas>
       <canvas id="sea"></canvas>
+      <div id="target3d" hidden></div>
       <div id="goalTip"></div>
       <div class="hud">
         <div class="chip2">⏱ <b id="hudTime">0:00</b></div>
         <div class="chip2"><span data-i18n="dockSpeed"></span> <b id="hudSpd">0.0</b> <span data-i18n="dockKn"></span></div>
+        <div class="chip2 hidden" id="courseChip"><span data-icon="compass"></span> <b id="course"></b></div>
       </div>
       <div id="windHud">
         <svg id="windArrow" viewBox="0 0 20 20"><path d="M10 2 L14 12 L10 9.5 L6 12 Z" fill="#7fd0ff"/></svg>
@@ -265,8 +344,8 @@
         <div id="thrWrap" class="hidden">
           <div class="ctl-cap" data-i18n="dockThrusterLbl"></div>
           <div id="thrRow">
-            <button class="gbtn" id="thrL">◀</button>
-            <button class="gbtn" id="thrR">▶</button>
+            <button class="gbtn" id="thrL"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M4 10 15 3v14z"/></svg></button>
+            <button class="gbtn" id="thrR"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M16 10 5 3v14z"/></svg></button>
           </div>
         </div>
         <div id="rudderBox">
@@ -275,11 +354,25 @@
           <div id="rudderKnob">0°</div>
         </div>
       </div>
+      <div id="helmTools" class="hidden">
+        <button id="linesBtn" class="tbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 7h20M6 7l2 11h8l2-11M4 20h16M2 14l20-4"/></svg><span data-i18n="dockLines"></span></button>
+        <button id="anchorBtn" class="tbtn"><span data-icon="anchor"></span><span data-i18n="dockAnchor"></span></button>
+      </div>
       <div id="topBtns">
+        <button class="tbtn" id="modeBtn">3D</button>
+        <button class="tbtn" id="cameraBtn" data-icon="video"></button>
+        <button class="tbtn" id="pauseBtn" data-icon="pause"></button>
         <button class="tbtn" id="rstBtn">↺</button>
         <button class="tbtn" id="exitBtn">✕</button>
       </div>
 
+      <div id="pauseLayer" class="hidden">
+        <div class="card">
+          <strong data-i18n="dockPause"></strong>
+          <button class="btn" id="resumeBtn" data-i18n="dockResume"></button>
+          <button class="btn ghost" id="pauseSetup" data-i18n="dockToSetup"></button>
+        </div>
+      </div>
       <div id="overlay" class="hidden">
         <div class="card">
           <h2 id="ovTitle"></h2>
@@ -381,7 +474,7 @@ function buildScenario(kind, hull){
 }
 
 /* ── состояние ── */
-var cfg = { hull:"sail", scen:"alongside", windKn:8, windDir:0, curKn:0, curDir:0, wx:"clear", tod:"day" };
+var cfg = { mode:"2d", hull:"sail", scen:"alongside", windKn:8, windDir:0, curKn:0, curDir:0, wx:"clear", tod:"day" };
 try { var saved = JSON.parse(localStorage.getItem("issa_dock_cfg")||"{}");
       for (var k in saved) if (k in cfg) cfg[k]=saved[k]; } catch(e){}
 
@@ -391,7 +484,7 @@ function newSim(){
   var hull = HULLS[cfg.hull];
   var sc = buildScenario(cfg.scen, hull);
   return {
-    hull:hull, sc:sc,
+    hull:hull, sc:sc, lines:[null,null,null],
     x:sc.start.x, y:sc.start.y, psi:sc.start.psi,
     u:0, v:0, r:0,
     thr:[0,0], thrT:[0,0],          // факт/цель: [оба] или [левый, правый]
@@ -491,6 +584,11 @@ function step(S, dt){
     Fy += Fp; N += xp*Fp;
   });
   N  += -(h.dragR[0]*S.r + h.dragR[1]*S.r*Math.abs(S.r));
+
+  if (S.lines.some(Boolean)){
+    var load=dockView.loads(S);
+    Fx+=load.fx; Fy+=load.fy; N+=load.moment;
+  }
 
   // интегрирование (с кориолисовыми членами и присоединённой массой)
   S.u += (Fx/(h.m*h.amU) + S.v*S.r)*dt;
@@ -880,6 +978,8 @@ function draw(S){
 
   ctx.restore();
 
+  if(S.lines.some(Boolean)) dockView.drawLines(ctx,S);
+
   // атмосфера поверх мира: тон времени суток, дождь, туман
   var tint=tod().tint;
   if (tint){ ctx.fillStyle=tint; ctx.fillRect(0,0,w,hgt); }
@@ -1150,7 +1250,7 @@ document.getElementById("ovSetup").onclick=function(){ toSetup(); };
 
 /* клавиатура */
 document.addEventListener("keydown",function(e){
-  if (!sim || document.getElementById("game").classList.contains("hidden")) return;
+  if (!sim || sim.done || dockView.blocked()) return;
   var h=sim.hull, step=0.08;
   if (e.key==="ArrowUp"){ sim.thrT[0]=clamp(sim.thrT[0]+step,-1,1); sim.thrT[1]=clamp(sim.thrT[1]+step,-1,1); syncLevers(); sim.started=true; e.preventDefault(); }
   else if (e.key==="ArrowDown"){ sim.thrT[0]=clamp(sim.thrT[0]-step,-1,1); sim.thrT[1]=clamp(sim.thrT[1]-step,-1,1); syncLevers(); sim.started=true; e.preventDefault(); }
@@ -1184,13 +1284,11 @@ function startGame(){
     TW.expand();
     if (TW.disableVerticalSwipes) TW.disableVerticalSwipes();
   }catch(e){}
-  sim=newSim();
-  buildControls(); rudCtl.set(0);
+  sim=newSim(); acc=0;
+  buildControls(); rudCtl.set(0); sim.started=false;
+  dockView.begin();
   document.getElementById("overlay").classList.add("hidden");
-  var tip=document.getElementById("goalTip");
-  tip.textContent = sim.sc.zone ? T("dockGoal") : T("dockS4D");
-  tip.style.opacity=1;
-  setTimeout(function(){ tip.style.opacity=0; }, 5000);
+  if(cfg.mode!=="3d") dockView.notice(sim.sc.zone ? "dockGoal" : "dockS4D");
   document.getElementById("windHudV").textContent = cfg.windKn+" "+T("dockKn")+" · "+dirName(cfg.windDir);
   document.getElementById("windArrow").style.transform="rotate("+(cfg.windDir+180)+"deg)";
   resizeCanvas();
@@ -1200,11 +1298,13 @@ function startGame(){
 }
 function dirName(d){ for (var i=0;i<DIRS.length;i++) if (DIRS[i][1]===d) return DIRS[i][0]; return d+"°"; }
 function restart(){
-  sim=newSim();
-  sim.thrT=[0,0]; syncLevers(); rudCtl.set(0);
+  sim=newSim(); acc=0;
+  sim.thrT=[0,0]; syncLevers(); rudCtl.set(0); sim.started=false;
+  dockView.reset();
   document.getElementById("overlay").classList.add("hidden");
 }
 function toSetup(){
+  dockView.end();
   if (raf) cancelAnimationFrame(raf); raf=null; sim=null;
   try{
     var TW=window.Telegram.WebApp;
@@ -1217,14 +1317,14 @@ function toSetup(){
 var acc=0;
 function loop(ts){
   raf=requestAnimationFrame(loop);
-  if (!sim) return;
+  if (!sim || dockView.blocked()){ lastTs=0; return; }
   if (!lastTs) lastTs=ts;
   var dt=Math.min((ts-lastTs)/1000, 0.1); lastTs=ts;
-  if (!sim.done){
+  if (!sim.done && sim.started){
     acc+=dt;
-    while (acc>1/60){ step(sim, 1/60); acc-=1/60; }
+    while (acc>=1/60 && !sim.done){ step(sim, 1/60); acc-=1/60; }
   }
-  draw(sim);
+  if(!dockView.render(sim,dt)) draw(sim);
   // HUD
   var spd=Math.hypot(sim.u,sim.v)/KN;
   document.getElementById("hudSpd").textContent=spd.toFixed(1);
@@ -1232,7 +1332,7 @@ function loop(ts){
   document.getElementById("hudTime").textContent=Math.floor(t/60)+":"+("0"+t%60).slice(-2);
   document.getElementById("dmgBar").style.width=sim.damage+"%";
   // живой ветер: стрелка гуляет с порывами
-  document.getElementById("windArrow").style.transform="rotate("+(sim.wDirNow+180)+"deg)";
+  document.getElementById("windArrow").style.transform="rotate("+(sim.wDirNow+180-dockView.bearing())+"deg)";
   document.getElementById("windHudV").textContent=Math.round(sim.wSpdNow)+" "+T("dockKn")+" · "+dirName(cfg.windDir);
 }
 
@@ -1255,7 +1355,14 @@ function showResult(){
 }
 
 document.getElementById("startBtn").onclick=startGame;
-window.addEventListener("resize", resizeCanvas);
+window.addEventListener("resize", function(){
+  resizeCanvas();
+  if(!sim) return;
+  // Knob positions are pixel offsets, recompute after rotation.
+  var wasStarted=sim.started;
+  syncLevers(); rudCtl.set(sim.rudT/DEG);
+  sim.started=wasStarted;
+});
 
 cv=document.getElementById("sea"); cx2=cv.getContext("2d");
 if (!cx2.roundRect) cx2.roundRect=function(x,y,w,h){ this.rect(x,y,w,h); return this; };
@@ -1264,5 +1371,6 @@ if (window.Icons) Icons.hydrate();
 document.getElementById("game").addEventListener("touchmove",
   function(e){ e.preventDefault(); }, {passive:false});
 </script>
+<script src="dock3d/ui.js?v=1"></script>
 </body>
 </html>

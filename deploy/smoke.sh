@@ -67,6 +67,8 @@ if [ -d "$DST" ]; then
   }
   for f in index.html quiz.html book.html reader.html weather.html exam_pl.html \
            quiz_data.js zeglarz_data.js sternik_data.js \
+           dock.html dock3d/ui.js dock3d/scene.js dock3d/model.js dock3d/sea.js dock3d/harbor.js dock3d/lines.js \
+           vendor/three/three.module.min.js vendor/three/three.core.min.js vendor/three/RoundedBoxGeometry.js \
            vendor/pdfjs/pdf.min.js vendor/pdfjs/pdf.worker.min.js \
            vendor/leaflet/leaflet.js vendor/leaflet/leaflet.css; do
     need "$f"
