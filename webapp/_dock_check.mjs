@@ -93,35 +93,73 @@ console.log(
   'dock OK: 3 корпуса × 4 сценария, якорь, швартовы и оценка манёвра.',
 )
 
-// Заход в бокс от старта в штиль. Только две машинки газа, без правки
-// координат, курса или скоростей. Длительности в шагах физики (60 Гц).
-cfg.hull = 'cat'
-cfg.scen = 'box'
-const boat = newSim()
-boat.started = true
-const before = results
-function engines(ticks, port, starboard = port) {
-  boat.thrT = [port, starboard]
-  for (let i = 0; i < ticks && !boat.done; i++) step(boat, 1 / 60)
+// Полные манёвры от старта в штиль. Управляем только двигателями
+// и подрулькой, не меняя координаты, курс или скорости. Шаг — 1/60 с.
+function maneuver(scenario, route) {
+  cfg.hull = 'cat'
+  cfg.scen = scenario
+  const boat = newSim()
+  boat.started = true
+  const before = results
+  function engines(ticks, port, starboard = port, thruster = 0) {
+    boat.thrT = [port, starboard]
+    boat.thrusterDir = thruster
+    for (let i = 0; i < ticks && !boat.done; i++) step(boat, 1 / 60)
+  }
+  route(boat, engines)
+  assert.ok(boat.approach.slow && boat.approach.reachOk && boat.approach.inside)
+  assert.ok(boat.zoneHold > 0 && !boat.done)
+  engines(120, 0)
+  assert.ok(boat.done && !boat.failed)
+  assert.equal(boat.hits, 0)
+  assert.equal(results - before, 1)
 }
-engines(304, 0.8)
-engines(306, -0.8)
-engines(120, 0)
-assert.equal(boat.approach.headOk, false)
-engines(833, 0.5, -0.65)
-engines(108, -0.65, 0.5)
-engines(60, 0)
-assert.ok(boat.approach.headOk && !boat.approach.inside)
-engines(960, 0.7)
-assert.equal(boat.zoneHold, 0)
-engines(384, -0.85)
-assert.ok(boat.approach.slow && boat.approach.reachOk && boat.approach.inside)
-assert.ok(boat.zoneHold > 0 && !boat.done)
-engines(120, 0)
-assert.ok(boat.done && !boat.failed)
-assert.equal(boat.hits, 0)
-assert.equal(results - before, 1)
-console.log('dock OK: заход в бокс с разворотом и остановкой без касаний.')
+
+maneuver('box', (boat, engines) => {
+  engines(304, 0.8)
+  engines(306, -0.8)
+  engines(120, 0)
+  assert.equal(boat.approach.headOk, false)
+  engines(833, 0.5, -0.65)
+  engines(108, -0.65, 0.5)
+  engines(60, 0)
+  assert.ok(boat.approach.headOk && !boat.approach.inside)
+  engines(960, 0.7)
+  assert.equal(boat.zoneHold, 0)
+  engines(384, -0.85)
+})
+
+maneuver('med', (boat, engines) => {
+  engines(337, 0.8)
+  engines(327, -0.8)
+  engines(120, 0)
+  // Разворот влево до курса 000°, заход кормой, торможение передним ходом.
+  engines(1093, -0.65, 0.5)
+  engines(108, 0.5, -0.65)
+  engines(60, 0)
+  assert.ok(boat.approach.headOk && !boat.approach.inside)
+  engines(911, -0.85)
+  assert.ok(boat.u < 0 && !boat.approach.slow)
+  engines(351, 0.7)
+})
+
+maneuver('alongside', (boat, engines) => {
+  engines(534, 0.5, -0.65)
+  engines(108, -0.65, 0.5)
+  engines(60, 0)
+  engines(948, 0.7)
+  engines(383, -0.85)
+  engines(120, 0)
+  engines(683, -0.65, 0.5)
+  engines(108, 0.5, -0.65)
+  engines(60, 0)
+  assert.ok(boat.approach.headOk && !boat.approach.reachOk)
+  // Сдвиг к причалу правым бортом. Компенсируем момент подрульки винтами.
+  engines(685, -0.46, 0.35, 1)
+  assert.ok(boat.v > 0 && !boat.approach.slow)
+  engines(211, 0.35, -0.46, -1)
+})
+console.log('dock OK: бокс, кормой и лагом от старта до зачёта без касаний.')
 
 // Видимость секторов с внешней камеры, включая разворот через 360°.
 function visible(degrees, lines = []) {
@@ -146,6 +184,7 @@ for (const tod of ['day', 'dusk', 'night']) {
   assert.ok(clear.light.y > 0 && clear.intensity > fog.intensity)
 }
 const drift = newSim()
+drift.psi = 0 // нос направлен по течению, курс 090°
 drift.curKn = 1
 drift.curDir = 270
 drift.u = 0.5144

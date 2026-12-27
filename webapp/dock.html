@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="theme.css?v=3">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="nav.js?v=3"></script>
-<script src="i18n.dict.js?v=5"></script>
+<script src="i18n.dict.js?v=6"></script>
 <script src="i18n.js?v=3"></script>
 <script src="icons.js?v=3"></script>
 <style>
@@ -53,11 +53,16 @@
   .pick.on{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
   .envrow{display:flex; align-items:center; gap:10px; margin-top:8px}
   .envrow label{flex:0 0 86px; font-size:13.5px}
-  .envrow input[type=range]{flex:1; accent-color:var(--accent)}
+  .envrow input[type=range]{flex:1; min-width:0; accent-color:var(--accent)}
   .envrow .val{flex:0 0 64px; text-align:right; font-size:13.5px; color:var(--hint); font-variant-numeric:tabular-nums}
   .dirs{display:flex; gap:5px; flex-wrap:wrap; margin-top:6px}
   .dir{flex:1 0 auto; min-width:34px; padding:7px 0; font-size:12.5px; text-align:center; color:var(--text);
     background:var(--card); border:1px solid var(--border); border-radius:9px; cursor:pointer}
+  #windDirs,#curDirs{display:grid; grid-template-columns:repeat(8,minmax(0,1fr))}
+  #windDirs .dir,#curDirs .dir{min-width:0; min-height:36px}
+  @media(max-width:359px){
+    #windDirs,#curDirs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  }
   .dir.on{border-color:var(--accent); color:var(--accent); font-weight:700}
   .btn{width:100%; padding:14px; border:none; border-radius:13px; background:var(--accent);
     color:var(--accent-text); font-weight:700; font-size:16px; cursor:pointer; margin-top:16px}
@@ -316,7 +321,7 @@
 
     <div class="section-t" data-i18n="dockWindT"></div>
     <div class="envrow">
-      <label data-i18n="dockWindT"></label>
+      <label for="windKn" data-i18n="dockWindT"></label>
       <input type="range" id="windKn" min="0" max="25" step="1" value="8">
       <span class="val"><span id="windKnV">8</span> <span data-i18n="dockKn"></span></span>
     </div>
@@ -336,7 +341,7 @@
 
     <div class="section-t" data-i18n="dockCurT"></div>
     <div class="envrow">
-      <label data-i18n="dockCurT"></label>
+      <label for="curKn" data-i18n="dockCurT"></label>
       <input type="range" id="curKn" min="0" max="2" step="0.25" value="0">
       <span class="val"><span id="curKnV">0</span> <span data-i18n="dockKn"></span></span>
     </div>
@@ -346,6 +351,10 @@
 
     <div class="tips">
       <div class="t" data-i18n="dockTipsT"></div>
+      <div id="viewTips" hidden>
+        <p data-i18n="dockCameraTip"></p>
+        <p data-i18n="dockRigTip"></p>
+      </div>
       <p data-i18n="dockTip1"></p>
       <p data-i18n="dockTip2"></p>
       <p data-i18n="dockTip3"></p>
@@ -1461,6 +1470,6 @@ if (window.Icons) Icons.hydrate();
 document.getElementById("game").addEventListener("touchmove",
   function(e){ e.preventDefault(); }, {passive:false});
 </script>
-<script src="dock3d/ui.js?v=3"></script>
+<script src="dock3d/ui.js?v=4"></script>
 </body>
 </html>

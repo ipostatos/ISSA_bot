@@ -28,6 +28,7 @@ var dockView = (function () {
 
   function select(mode) {
     cfg.mode = mode === '3d' ? '3d' : '2d'
+    el('viewTips').hidden = cfg.mode !== '3d'
     modes.forEach((b) => {
       const selected = b.dataset.mode === cfg.mode
       b.classList.toggle('on', selected)

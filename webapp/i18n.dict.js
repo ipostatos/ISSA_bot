@@ -600,6 +600,18 @@
     dockPause: {"ru": "Пауза", "pl": "Pauza", "ua": "Пауза", "en": "Pause"},
     dockResume: {"ru": "Продолжить", "pl": "Kontynuuj", "ua": "Продовжити", "en": "Resume"},
     dockMeter: {"ru": "м", "pl": "m", "ua": "м", "en": "m"},
+    dockCameraTip: {
+      ru: "Кнопка камеры меняет ракурс. Чтобы смотреть назад из кокпита, нажмите её трижды из общего вида. Ведите пальцем по воде для обзора, двумя меняйте масштаб.",
+      pl: "Przycisk kamery zmienia widok. W widoku ogólnym naciśnij go trzy razy, aby spojrzeć z kokpitu za rufę. Przesuwaj palcem po wodzie, aby się rozejrzeć. Dwoma palcami zmienisz skalę.",
+      ua: "Кнопка камери змінює ракурс. Щоб дивитися назад із кокпіта, натисніть її тричі із загального виду. Проведіть пальцем по воді для огляду, двома змінюйте масштаб.",
+      en: "Tap the camera three times from the overview to look aft from the cockpit. Drag on the water to look around. Pinch to zoom."
+    },
+    dockRigTip: {
+      ru: "В «Свободной практике» можно работать со швартовами и якорем без ограничения времени. Снизьте скорость до 0,6 узла или меньше. Чтобы свернуть панель, коснитесь воды.",
+      pl: "W trybie „Wolny trening” możesz ćwiczyć cumowanie i kotwiczenie bez limitu czasu. Zwolnij do 0,6 węzła lub mniej. Dotknij wody, aby zamknąć panel.",
+      ua: "У режимі «Вільна практика» можна працювати зі швартовами та якорем без обмеження часу. Знизьте швидкість до 0,6 вузла або менше. Щоб згорнути панель, торкніться води.",
+      en: "Use Free practice to handle lines and the anchor at your own pace. Slow to 0.6 kn or less. Tap the water to close the panel."
+    },
     dockViewTip: { ru: "Цель — зелёная зона. Обзор одним пальцем, масштаб двумя.", pl: "Cel to zielone pole. Obracaj widok jednym palcem, powiększaj dwoma.", ua: "Ціль — зелена зона. Огляд одним пальцем, масштаб двома.", en: "Aim for the green berth. Drag to look around, pinch to zoom." },
     dockQuay: { ru: "До причала", pl: "Do kei", ua: "До причалу", en: "Quay" },
     dockDeviation: { ru: "Отклонение", pl: "Odchylenie", ua: "Відхилення", en: "Off heading" },
