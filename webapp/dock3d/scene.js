@@ -2,7 +2,7 @@ import { attachment } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
 import { vessel } from './model.js'
 import { harbor } from './harbor.js'
-import { sea } from './sea.js'
+import { sea, atmosphere } from './sea.js'
 
 const { clamp } = T.MathUtils
 const up = new T.Vector3(0, 1, 0)
@@ -52,6 +52,61 @@ function target(zone, poly, accent) {
   return group
 }
 
+// Signed bearing of the observer relative to the bow, positive to starboard.
+// These vessels manoeuvre under power. A quay line takes precedence over anchor.
+export function lightSectors(bearing, lines) {
+  const moored = Boolean(lines[0] || lines[1])
+  const running = !moored && !lines[2]
+  const angle = Math.atan2(Math.sin(bearing), Math.cos(bearing))
+  const forward = Math.abs(angle) <= Math.PI * 0.625
+  return {
+    port: running && forward && angle <= 1e-8,
+    starboard: running && forward && angle >= -1e-8,
+    mast: running && forward,
+    stern: running && !forward,
+    anchor: !moored && Boolean(lines[2]),
+  }
+}
+
+function navigationLights(boat, hull) {
+  const { B, L, twin, vector } = hull
+  const deck = twin ? 1.96 : vector ? 1.59 : 1.85
+  const pole = twin ? -0.88 : vector ? -0.087 : (-0.65 * L) / 11.9
+  const height = twin ? 15.1 : vector ? 3.17 : 14.85
+  const starboard = B / 2 - 0.16
+  const geometry = new T.SphereGeometry(0.084, 8, 6)
+  function lens(x, y, z, color = 0xfff9d1) {
+    const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ color }))
+    mesh.position.set(x, y, z)
+    boat.add(mesh)
+    return mesh
+  }
+  if (vector) {
+    const support = new T.Mesh(
+      new T.CylinderGeometry(0.019, 0.023, 0.96, 6),
+      new T.MeshPhongMaterial({ color: 0xbec5ce }),
+    )
+    support.position.set(-1.04, 2.66, pole)
+    boat.add(support)
+  }
+  const port = lens(-starboard, deck, -0.2 * L, 0xff4036)
+  const green = lens(starboard, deck, -0.2 * L, 0x20ff82)
+  const top = lens(vector ? -1.04 : 0, height, pole)
+  const mast = !vector && lens(0, 5.45, pole - 0.153)
+  const stern =
+    !vector && lens(twin ? B / 2 - 0.65 : 1.04, twin ? 1.38 : 1.83, L * 0.47)
+  return (angle, lines, cockpit) => {
+    const lit = lightSectors(angle, lines)
+    port.visible = !cockpit && lit.port
+    green.visible = !cockpit && lit.starboard
+    // The small launch carries one all-round white light instead of two whites.
+    top.visible =
+      !cockpit && (lit.anchor || (vector && (lit.stern || lit.mast)))
+    if (mast) mast.visible = !cockpit && lit.mast
+    if (stern) stern.visible = !cockpit && lit.stern
+  }
+}
+
 export function createView(canvas, marker, sim, cfg, poly) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -69,16 +124,14 @@ export function createView(canvas, marker, sim, cfg, poly) {
     camera = new T.PerspectiveCamera(54, 1, 0.08, 800)
   const { hull, sc } = sim,
     quay = sc.walls.find((w) => w.quay)
-  const night = cfg.tod === 'night',
-    dusk = cfg.tod === 'dusk',
-    fog = cfg.wx === 'fog'
-  const tint = night ? 0x193449 : dusk ? 0xe9b28d : 0xc4e0ea
-  scene.fog = new T.FogExp2(tint, fog ? 0.033 : 0.0055)
-  const sun = new T.DirectionalLight(
-    dusk ? 0xffbc8a : 0xfff1de,
-    night ? 0.34 : dusk ? 1.7 : 2.16,
-  )
-  renderer.shadowMap.enabled = true
+  const sky = atmosphere(cfg)
+  const { night, dusk, fog } = sky
+  scene.fog = fog
+    ? new T.Fog(sky.horizon, 1, 30)
+    : new T.FogExp2(sky.horizon, cfg.wx === 'rain' ? 0.009 : 0.0055)
+  const sun = new T.DirectionalLight(sky.key, sky.intensity)
+  const sunOffset = sky.light.clone().multiplyScalar(44)
+  renderer.shadowMap.enabled = !fog
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   sun.castShadow = true
@@ -94,7 +147,11 @@ export function createView(canvas, marker, sim, cfg, poly) {
   sun.shadow.normalBias = 0.034
   sun.shadow.bias = -0.0003
   scene.add(
-    new T.HemisphereLight(0xe4f0ff, 0xa0b9cc, night ? 0.85 : 1.75),
+    new T.HemisphereLight(
+      sky.ambient,
+      sky.bounce,
+      night ? 0.94 : dusk ? 1.36 : 1.75,
+    ),
     sun,
     sun.target,
   )
@@ -104,27 +161,13 @@ export function createView(canvas, marker, sim, cfg, poly) {
     hull,
     new T.Color(css.getPropertyValue('--accent').trim()).getHex(),
   )
-  // Small self-lit lenses mounted at the rails. Keep the 2D red/green convention.
-  if (night || dusk) {
-    const deck = hull.twin ? 1.96 : hull.vector ? 1.56 : 1.76
-    for (const side of [-1, 1]) {
-      const lamp = new T.Mesh(
-        new T.SphereGeometry(0.085, 8, 6),
-        new T.MeshBasicMaterial({ color: side > 0 ? 0x20ff82 : 0xff4036 }),
-      )
-      lamp.position.set(side * (hull.B / 2 - 0.16), deck, -0.2 * hull.L)
-      boat.add(lamp)
-    }
-    const stern = new T.Mesh(
-      new T.SphereGeometry(0.08, 8, 6),
-      new T.MeshBasicMaterial({ color: 0xfff9d1 }),
-    )
-    stern.position.set(0, hull.twin ? 1.32 : 1.08, hull.L * 0.48)
-    boat.add(stern)
-  }
+  const lights =
+    night || dusk || fog || cfg.wx === 'rain'
+      ? navigationLights(boat, hull)
+      : null
   const goal = target(sc.zone, poly, css.getPropertyValue('--ok').trim())
   scene.add(world, boat, goal)
-  const reflect = sea(scene, renderer, soft)
+  const reflect = sea(scene, renderer, soft, sky, (cfg.windDir * Math.PI) / 180)
   const cables = Array.from({ length: 3 }, () => {
     const cable = new T.Mesh(
       new T.CylinderGeometry(0.038, 0.038, 1, 6),
@@ -189,6 +232,9 @@ export function createView(canvas, marker, sim, cfg, poly) {
   function render(s, dt) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    if (!w || !h) return
+    // A new camera can inherit an already correctly sized drawing buffer.
+    camera.aspect = w / h
     const portrait = w < h
     const ratio = Math.min(
       soft ? 1 : 1.6,
@@ -200,7 +246,6 @@ export function createView(canvas, marker, sim, cfg, poly) {
       canvas.height !== Math.floor(h * ratio)
     ) {
       renderer.setSize(Math.floor(w * ratio), Math.floor(h * ratio), false)
-      camera.aspect = w / h
       dirty = true
     }
     if (soft && !dirty && (!s.started || s.done)) return
@@ -208,11 +253,17 @@ export function createView(canvas, marker, sim, cfg, poly) {
     elapsed += dt
     const heading = s.psi + Math.PI / 2
     crew.visible = mode !== 2
-    boat.position.set(s.x, Math.sin(elapsed * 1.6) * 0.035, s.y)
+    const swell = clamp(0.35 + s.wSpdNow * 0.065, 0.35, 1.6)
+    const phase = elapsed * 1.55 + s.x * 0.06 + s.y * 0.04
+    boat.position.set(
+      s.x,
+      swell * (Math.sin(phase) * 0.035 + Math.sin(phase * 1.72) * 0.011),
+      s.y,
+    )
     boat.rotation.set(
-      Math.sin(elapsed) * 0.006,
+      Math.cos(phase) * 0.006 * swell,
       -heading,
-      Math.cos(elapsed * 1.35) * 0.012 - s.r * 0.085,
+      Math.cos(phase * 0.84) * 0.012 * swell - s.r * 0.085,
       'YXZ',
     )
     wheels.forEach((w) => (w.rotation.z = -s.rud * 7))
@@ -227,9 +278,11 @@ export function createView(canvas, marker, sim, cfg, poly) {
       cable.scale.y = p.length()
       cable.quaternion.setFromUnitVectors(up, p.normalize())
     })
-    sun.position.set(s.x + 20, 34, s.y - 17)
+    sun.position.set(s.x, 0, s.y).add(sunOffset)
     sun.target.position.set(s.x, 0, s.y)
     const orbit = (mode === 0 ? approach : -heading) + pan
+    // Cockpit view is inside the light sectors. Do not shine them at the helm.
+    lights?.(Math.PI - orbit - heading, s.lines, mode === 2)
     camera.fov = mode === 2 ? clamp(76 * zoom, 45, 98) : portrait ? 55 : 49
     camera.updateProjectionMatrix()
     if (mode === 2) {
@@ -260,6 +313,12 @@ export function createView(canvas, marker, sim, cfg, poly) {
         'YXZ',
       )
     }
+    if (fog) {
+      // Moving the camera backwards should not move the fog onto our own deck.
+      scene.fog.near =
+        mode === 2 ? 3 : camera.position.distanceTo(boat.position)
+      scene.fog.far = scene.fog.near + 27
+    }
     camera.updateMatrixWorld()
     const distance = Math.hypot(s.x - focus.x, s.y - focus.y)
     p.set(focus.x, 1.45, focus.y).project(camera)
@@ -277,16 +336,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     renderer.shadowMap.needsUpdate = dirty || frames % (soft ? 8 : 2) === 0
     reflect(
       camera,
-      {
-        time: elapsed,
-        wind: s.wSpdNow,
-        u: s.u,
-        x: s.x,
-        z: s.y,
-        angle: heading,
-        quay,
-        hull,
-      },
+      { time: elapsed, sim: s, angle: heading, quay },
       goal,
       dirty || frames % (soft ? 5 : 2) === 0,
     )

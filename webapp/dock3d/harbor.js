@@ -1,10 +1,48 @@
 import * as T from '../vendor/three/three.module.min.js'
 import { Batch, random, visitor } from './model.js'
+
+// Soft halos share one tiny texture and one draw per group of lamps.
+function halos() {
+  const size = 64
+  const pixels = new Uint8Array(size * size * 4)
+  for (let i = 0; i < size * size; i++) {
+    const x = ((i % size) + 0.5) / size - 0.5
+    const y = (Math.floor(i / size) + 0.5) / size - 0.5
+    const r = Math.hypot(x, y) * 2
+    const alpha = Math.min(
+      1,
+      0.6 * Math.exp(-5 * r) + 1.2 * Math.exp(-195 * r * r),
+    )
+    pixels.set([255, 255, 255, Math.round(255 * alpha)], 4 * i)
+  }
+  const map = new T.DataTexture(pixels, size, size)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  return (positions, size, color) => {
+    const geometry = new T.BufferGeometry().setFromPoints(positions)
+    return new T.Points(
+      geometry,
+      new T.PointsMaterial({
+        map,
+        color,
+        size,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    )
+  }
+}
+
 export function harbor(sc, lights) {
   const world = new T.Group(),
     b = new Batch(),
     far = new Batch(),
     rng = random(703)
+  const lampPositions = []
+  const lit = new Batch()
+  const windowSeed = random(486)
+  const glow = lights && halos()
   const pick = (a) => a[Math.floor(rng() * a.length)]
   function pier(x, z, w, l, along = true) {
     b.box(0x41332c, x, 0.383, z, w, 0.53, l)
@@ -99,14 +137,17 @@ export function harbor(sc, lights) {
     b.cyl(0x273b4d, i, 1.41, y + 0.62, 0.068, 0.084, 1.29)
     b.cyl(0xffefd0, i, 2.08, y + 0.62, 0.106, 0.106, 0.21)
     b.cyl(0x344354, i, 2.22, y + 0.62, 0.12, 0.12, 0.09)
-    if (lights)
+    if (lights) {
+      lampPositions.push(new T.Vector3(i, 2.08, y + 0.62))
       world.add(
-        new T.PointLight(0xffc26e, 6, 6)
+        new T.PointLight(0xffc26e, 14, 7)
           .translateX(i)
           .translateY(2.15)
           .translateZ(y + 0.52),
       )
+    }
   }
+  if (lights) world.add(glow(lampPositions, 4.5, 0xffc880))
   world.add(b.build())
   const coastMesh = new Batch()
   function tree(x, y, z, size) {
@@ -163,8 +204,10 @@ export function harbor(sc, lights) {
     far.box(wall, x + w * 0.29, top + 1, z, 0.59, 2, 0.56)
     const dark = pick([0x254942, 0x293d49, 0x4c5754])
     function pane(x, y, z, dx, dz) {
-      far.face(
-        dark,
+      const on = lights && windowSeed() < 0.41
+      const pane = on ? lit : far
+      pane.face(
+        on ? (windowSeed() < 0.5 ? 0xffca80 : 0xffe6c3) : dark,
         [x - dx, y - 0.81, z - dz],
         [x + dx, y - 0.81, z + dz],
         [x + dx, y + 0.81, z + dz],
@@ -180,7 +223,14 @@ export function harbor(sc, lights) {
     }
     for (let j = 0; j < Math.floor(h / 2.75); j++) {
       for (let i = -1; i <= 1; i++)
-        pane(x + w * 0.29 * i, top - j * 2.85 - 1.6, z + l / 2 + 0.065, 0.56, 0)
+        for (const side of [-1, 1])
+          pane(
+            x + w * 0.29 * i,
+            top - j * 2.85 - 1.6,
+            z + side * (l / 2 + 0.065),
+            0.56,
+            0,
+          )
       for (const s of [-1, 1])
         for (const a of [-1, 1])
           pane(
@@ -253,7 +303,8 @@ export function harbor(sc, lights) {
     )
   coastMesh.cyl(0xf4eadc, lx, 13, lz, 1.99, 1.69, 0.55, 24)
   coastMesh.cyl(0x323d45, lx, 13.4, lz, 2, 2, 0.28, 24)
-  coastMesh.cyl(0x465964, lx, 14.46, lz, 1.1, 1.15, 2)
+  if (lights) lit.cyl(0xffefb5, lx, 14.46, lz, 1.1, 1.15, 2)
+  else coastMesh.cyl(0x465964, lx, 14.46, lz, 1.1, 1.15, 2)
   coastMesh.cyl(0xbb311e, lx, 15.92, lz, 0.16, 1.57, 1, 20)
   coastMesh.cyl(0x3e3a37, lx, 16.9, lz, 0.048, 0.048, 1.15)
   for (let i = 0; i < 16; i++) {
@@ -330,6 +381,19 @@ export function harbor(sc, lights) {
   backdrop.receiveShadow = false
   const shore = new T.Group()
   shore.add(coastMesh.build(), backdrop)
+  if (lights) {
+    const windows = lit.build()
+    windows.material.dispose()
+    windows.material = new T.MeshBasicMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+    })
+    windows.receiveShadow = windows.castShadow = false
+    shore.add(
+      windows,
+      glow([new T.Vector3(lx, 14.48, lz + 1.25)], 13, 0xffe0a0),
+    )
+  }
   shore.rotation.y = Math.PI
   shore.position.set(sc.W / 2, 0, sc.H / 2)
   world.add(shore)

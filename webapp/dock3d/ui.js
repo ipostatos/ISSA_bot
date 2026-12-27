@@ -56,6 +56,7 @@ var dockView = (function () {
 
   function controls() {
     wrap.classList.toggle('spatial', spatial)
+    if (spatial) cx2.clearRect(0, 0, cv.width, cv.height)
     el('modeBtn').disabled = loading
     el('modeBtn').textContent = spatial ? '2D' : '3D'
     el('courseChip').classList.toggle('hidden', !spatial)
@@ -219,15 +220,10 @@ var dockView = (function () {
       const heading = ((Math.round(s.psi / DEG + 90) % 360) + 360) % 360
       el('course').textContent = String(heading).padStart(3, '0') + '°'
       // The 2D canvas doubles as the weather layer, never as the 3D surface.
-      cx2.clearRect(0, 0, cv.width, cv.height)
-      const tint = { night: 'rgba(3,13,39,.63)', dusk: 'rgba(157,74,63,.23)' }[
-        cfg.tod
-      ]
-      if (tint) {
-        cx2.fillStyle = tint
-        cx2.fillRect(0, 0, cv.width, cv.height)
+      if (cfg.wx === 'rain') {
+        cx2.clearRect(0, 0, cv.width, cv.height)
+        drawRain(cx2, s, cv.width, cv.height, view.bearing())
       }
-      if (cfg.wx === 'rain') drawRain(cx2, s, cv.width, cv.height)
       return true
     } catch (error) {
       failed(error)

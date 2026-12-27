@@ -534,6 +534,7 @@ function step(S, dt){
   var vwx = (S.u*cos - S.v*sin) - cur.x, vwy = (S.u*sin + S.v*cos) - cur.y;
   var ur =  vwx*cos + vwy*sin, vr = -vwx*sin + vwy*cos;
 
+  S.waterU=ur; // скорость относительно воды для кильватерного следа
   var Fx=0, Fy=0, N=0;
 
   // тяга
@@ -850,10 +851,10 @@ function drawWindParticles(S){
 
 /* дождь: косые штрихи по ветру */
 var rainParts=[];
-function drawRain(ctx,S,w,h){
+function drawRain(ctx,S,w,h,bearing){
   var N=140;
   while (rainParts.length<N) rainParts.push({x:Math.random()*w, y:Math.random()*h, v:6+Math.random()*5});
-  var bv=blowVec(S.wDirNow,1), wp=S.wSpdNow*0.35;
+  var bv=blowVec(S.wDirNow-(bearing||0),1), wp=S.wSpdNow*0.35;
   ctx.strokeStyle="rgba(190,215,240,.34)"; ctx.lineWidth=1*dpr; ctx.lineCap="round";
   for (var i=0;i<rainParts.length;i++){
     var p=rainParts[i];
