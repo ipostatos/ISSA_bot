@@ -10,6 +10,7 @@ export function random(seed = 200) {
 const unit = new T.BoxGeometry(),
   up = new V(0, 1, 0)
 const colors = new Map()
+const spheres = new Map()
 function rgb(color) {
   if (!colors.has(color)) colors.set(color, new T.Color(color))
   return colors.get(color)
@@ -17,6 +18,7 @@ function rgb(color) {
 // Bake static parts together so each material needs just one draw.
 export class Batch {
   constructor() {
+    this.indices = []
     this.pos = []
     this.col = []
     this.norm = []
@@ -31,8 +33,13 @@ export class Batch {
       s = new V(...scale),
       c = rgb(color)
     const { position, normal } = geo.attributes
-    for (let i = 0; i < (geo.index?.count ?? position.count); i++) {
-      const j = geo.index ? geo.index.getX(i) : i
+    // Keep each source vertex once, including intentional normal seams.
+    const base = this.pos.length / 3
+    if (geo.index) {
+      for (const index of geo.index.array) this.indices.push(base + index)
+    }
+    for (let j = 0; j < position.count; j++) {
+      if (!geo.index) this.indices.push(base + j)
       p.fromBufferAttribute(position, j).multiply(s).applyQuaternion(q)
       n.fromBufferAttribute(normal, j).divide(s).applyQuaternion(q).normalize()
       this.pos.push(x + p.x, y + p.y, z + p.z)
@@ -68,14 +75,14 @@ export class Batch {
     )
   }
   ball(c, x, y, z, w, h, l, k = 10) {
-    this.add(
-      k === 6 ? new T.IcosahedronGeometry(1, 0) : new T.SphereGeometry(1, k, 8),
-      c,
-      x,
-      y,
-      z,
-      [w, h, l],
-    )
+    if (!spheres.has(k))
+      spheres.set(
+        k,
+        k === 6
+          ? new T.IcosahedronGeometry(1, 0)
+          : new T.SphereGeometry(1, k, 8),
+      )
+    this.add(spheres.get(k), c, x, y, z, [w, h, l])
   }
   face(c, a, b, d, e) {
     const n = new V(...b)
@@ -83,7 +90,10 @@ export class Batch {
         .cross(new V(...d).sub(new V(...a)))
         .normalize(),
       f = rgb(c)
-    for (const p of e ? [a, b, d, a, d, e] : [a, b, d]) {
+    const base = this.pos.length / 3
+    this.indices.push(base, base + 1, base + 2)
+    if (e) this.indices.push(base, base + 2, base + 3)
+    for (const p of e ? [a, b, d, e] : [a, b, d]) {
       this.pos.push(...p)
       this.norm.push(n.x, n.y, n.z)
       this.col.push(f.r, f.g, f.b)
@@ -91,6 +101,7 @@ export class Batch {
   }
   build(opts = {}) {
     const geo = new T.BufferGeometry()
+    geo.setIndex(this.indices)
     for (const [name, data] of Object.entries({
       position: this.pos,
       normal: this.norm,

@@ -11,7 +11,8 @@ var dockView = (function () {
     lines = null,
     spatial = false,
     paused = false,
-    loading = false
+    loading = false,
+    contextLost = false
   let camera = 0,
     request = 0,
     tipTimeout
@@ -57,7 +58,7 @@ var dockView = (function () {
   function controls() {
     wrap.classList.toggle('spatial', spatial)
     if (spatial) cx2.clearRect(0, 0, cv.width, cv.height)
-    el('modeBtn').disabled = loading
+    el('modeBtn').disabled = loading || contextLost
     el('modeBtn').textContent = spatial ? '2D' : '3D'
     el('courseChip').classList.toggle('hidden', !spatial)
     el('helmTools').classList.toggle(
@@ -77,11 +78,13 @@ var dockView = (function () {
     view?.invalidate()
   }
   function failed(error) {
+    cancelHelmGestures()
     closeRig()
     console.warn('3D view unavailable', error)
     request++
     view?.dispose()
     view = null
+    camera = 0
     spatial = loading = false
     select('2d')
     saveCfg()
@@ -90,11 +93,22 @@ var dockView = (function () {
   }
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
-    if (view) failed('WebGL context lost')
+    contextLost = true
+    if (view || loading) failed('WebGL context lost')
+    else controls()
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false
+    controls()
   })
   async function change(on) {
+    cancelHelmGestures()
     closeRig()
     view?.cancelGesture()
+    if (on && contextLost) {
+      notice('dockUnavailable')
+      return
+    }
     const token = ++request
     if (on && !view) {
       loading = true
@@ -166,8 +180,10 @@ var dockView = (function () {
       if (reading.textContent !== text) reading.textContent = text
       reading.classList.toggle('loaded', kN >= 0.05)
       const { min, max } = lines.limit(i)
-      minus.disabled = line.slack <= min + 0.001
-      plus.disabled = line.slack >= max - 0.001
+      const atMin = line.slack <= min + 0.001
+      const atMax = line.slack >= max - 0.001
+      if (minus.disabled !== atMin) minus.disabled = atMin
+      if (plus.disabled !== atMax) plus.disabled = atMax
     }
   }
   function openRig(anchor) {
@@ -272,10 +288,7 @@ var dockView = (function () {
   function pause(on) {
     view?.cancelGesture()
     paused = on
-    if (sim) {
-      sim.thrusterDir = 0
-      sim.keyDiff = 0
-    }
+    cancelHelmGestures()
     lastTs = 0
     el('pauseLayer').classList.toggle('hidden', !paused)
   }
@@ -319,13 +332,14 @@ var dockView = (function () {
     const panel = el('approach')
     const goal = s.sc.zone?.ghost
     const a = s.approach
-    panel.hidden =
+    const hidden =
       !a ||
       !Number.isFinite(a.gap) ||
       s.done ||
       !goal ||
       Math.hypot(s.x - goal.x, s.y - goal.y) > 1.5 * s.hull.L
-    if (panel.hidden) return
+    if (panel.hidden !== hidden) panel.hidden = hidden
+    if (hidden) return
     const gap = T('dockQuay') + ' ' + a.gap.toFixed(1) + ' ' + T('dockMeter')
     let hint
     if (!a.headOk)
@@ -339,6 +353,12 @@ var dockView = (function () {
       el('approachHint').textContent = hint
     el('holdBar').style.transform = 'scaleX(' + s.zoneHold / HOLD_SECONDS + ')'
   }
+  function rotateNeedle(id, angle) {
+    const needle = el(id)
+    const next = 'rotate(' + angle.toFixed(1) + ' 12 12)'
+    if (needle.getAttribute('transform') !== next)
+      needle.setAttribute('transform', next)
+  }
   function render(s, dt) {
     if (!spatial) return false
     try {
@@ -347,16 +367,10 @@ var dockView = (function () {
       showApproach(s)
       const heading = ((Math.round(s.psi / DEG + 90) % 360) + 360) % 360
       const bearing = view.bearing()
-      el('northTick').setAttribute(
-        'transform',
-        'rotate(' + -bearing + ' 12 12)',
-      )
-      el('bowNeedle').setAttribute(
-        'transform',
-        'rotate(' + (heading - bearing) + ' 12 12)',
-      )
+      rotateNeedle('northTick', -bearing)
+      rotateNeedle('bowNeedle', heading - bearing)
       el('courseChip').classList.toggle('astern', s.u < -0.05)
-      el('course').textContent = String(heading).padStart(3, '0') + '°'
+      hudText('course', String(heading).padStart(3, '0') + '°')
       // The 2D canvas doubles as the weather layer, never as the 3D surface.
       if (cfg.wx === 'rain') {
         cx2.clearRect(0, 0, cv.width, cv.height)

@@ -13,7 +13,8 @@ import {
   toggle,
   toggleOne,
 } from './dock3d/lines.js'
-import { lightSectors } from './dock3d/scene.js'
+import { lightSectors, resolutionScale } from './dock3d/scene.js'
+import { Batch } from './dock3d/model.js'
 import { atmosphere } from './dock3d/sea.js'
 
 const cfg = { windKn: 0, windDir: 0, curKn: 0, curDir: 0, wx: 'clear' }
@@ -218,4 +219,89 @@ for (cfg.hull of ['sail', 'cat', 'pow']) {
 }
 console.log(
   'dock OK: кнехты, работа с одним концом и нагрузка на якорь при ветре 14 узлов.',
+)
+
+// Адаптивное разрешение. Одиночная задержка не меняет масштаб, после
+// паузы не считаем прошедшее в фоне время, восстановление постепенное.
+const sample = resolutionScale()
+const frames = (count, dt) => {
+  let scale
+  for (let i = 0; i < count; i++) scale = sample(dt)
+  return scale
+}
+assert.equal(sample(0.1), 1)
+assert.equal(frames(100, 1 / 60), 1)
+sample(0)
+assert.equal(frames(20, 1 / 20), 0.84)
+assert.equal(frames(60, 1 / 20), 0.7)
+assert.equal(frames(250, 1 / 60), 0.7)
+assert.equal(sample(0), 0.7)
+assert.equal(frames(320, 1 / 60), 0.84)
+assert.equal(frames(320, 1 / 60), 1)
+
+// Грани и геометрия Three.js могут чередоваться в одном буфере.
+// Индексы не должны переиспользовать позиции соседних деталей.
+const batch = new Batch()
+batch.face(0xffffff, [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0])
+batch.box(0x808080, 3, 0, 0, 1, 1, 1)
+batch.face(0xffffff, [5, 0, 0], [6, 0, 0], [6, 1, 0])
+const mesh = batch.build()
+const g = mesh.geometry
+assert.equal(g.attributes.position.count, 31)
+assert.equal(g.index.count, 45)
+assert.deepEqual(Array.from(g.index.array.slice(0, 6)), [0, 1, 2, 0, 2, 3])
+assert.ok(g.index.array.slice(6, -3).every((n) => n >= 4 && n < 28))
+assert.deepEqual(Array.from(g.index.array.slice(-3)), [28, 29, 30])
+mesh.geometry.dispose()
+mesh.material.dispose()
+console.log('dock OK: адаптивное разрешение и индексы 3D-моделей.')
+
+// Отпускание чужого пальца не должно прерывать манёвр. После паузы
+// оставшийся на экране палец не управляет новой попыткой.
+const helmsman = newSim()
+helmsman.hull = { ...helmsman.hull, thruster: 900 }
+const { bindDrag, cancelHelmGestures, setThruster } = pageCode(
+  'dock.html',
+  ['bindDrag', 'setThruster', 'cancelHelmGestures'],
+  {
+    activeDrags: new Map(),
+    thrusterInputs: new Map(),
+    sim: helmsman,
+    dockView: { blocked: () => false },
+    rudCtl: { cancelTap() {} },
+  },
+)
+function dragControl() {
+  const events = {}
+  const seen = []
+  bindDrag(
+    {
+      addEventListener: (type, fn) => (events[type] = fn),
+      setPointerCapture() {},
+    },
+    (e) => seen.push(e.pointerId),
+  )
+  return { seen, send: (type, pointerId) => events[type]({ pointerId }) }
+}
+const left = dragControl(),
+  right = dragControl()
+left.send('pointerdown', 1)
+right.send('pointerdown', 2)
+left.send('pointerdown', 3)
+left.send('pointerup', 3)
+left.send('pointermove', 1)
+right.send('lostpointercapture', 2)
+right.send('pointermove', 2)
+setThruster(4, 1)
+setThruster(5, -1)
+assert.equal(helmsman.thrusterDir, -1)
+setThruster(5, 0)
+assert.equal(helmsman.thrusterDir, 1)
+cancelHelmGestures()
+left.send('pointermove', 1)
+assert.deepEqual(left.seen, [1, 1])
+assert.deepEqual(right.seen, [2])
+assert.equal(helmsman.thrusterDir, 0)
+console.log(
+  'dock OK: независимые указатели, сброс жестов и подруливающего устройства.',
 )

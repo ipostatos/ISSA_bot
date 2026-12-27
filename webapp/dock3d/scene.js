@@ -107,6 +107,36 @@ function navigationLights(boat, hull) {
   }
 }
 
+// Reduce pixel cost only after sustained slow frames. Require several
+// smooth seconds before increasing it again, so a single spike or background
+// resume doesn't repeatedly resize the drawing buffer.
+export function resolutionScale() {
+  const scales = [1, 0.84, 0.7]
+  let level = 0,
+    elapsed = 0,
+    frames = 0,
+    smooth = 0
+  return function sample(dt) {
+    if (dt <= 0) {
+      elapsed = frames = smooth = 0
+      return scales[level]
+    }
+    elapsed += dt
+    frames++
+    if (elapsed >= 1) {
+      const fps = frames / elapsed
+      smooth = fps >= 48 ? smooth + 1 : 0
+      if (fps < 27 && level < scales.length - 1) level++
+      if (smooth >= 5 && level > 0) {
+        level--
+        smooth = 0
+      }
+      elapsed = frames = 0
+    }
+    return scales[level]
+  }
+}
+
 export function createView(canvas, marker, sim, cfg, poly) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -201,6 +231,9 @@ export function createView(canvas, marker, sim, cfg, poly) {
   // Heading is clockwise from east in the simulator, clockwise from north here.
   const approach = Math.atan2(sc.start.x - focus.x, sc.start.y - focus.y)
   const p = new T.Vector3()
+  const scaleForFrame = resolutionScale()
+  let idleTime = 0,
+    finished = false
   let mode = 0,
     pan = 0,
     tilt = 0,
@@ -253,11 +286,14 @@ export function createView(canvas, marker, sim, cfg, poly) {
     // A new camera can inherit an already correctly sized drawing buffer.
     camera.aspect = w / h
     const portrait = w < h
-    const ratio = Math.min(
-      soft ? 1 : 1.6,
-      devicePixelRatio,
-      Math.sqrt((soft && s.started ? 310000 : 1600000) / (w * h)),
-    )
+    const scale = soft ? 1 : scaleForFrame(s.started && !s.done ? dt : 0)
+    const ratio =
+      scale *
+      Math.min(
+        soft ? 1 : 1.6,
+        devicePixelRatio,
+        Math.sqrt((soft && s.started ? 310000 : 1600000) / (w * h)),
+      )
     if (
       canvas.width !== Math.floor(w * ratio) ||
       canvas.height !== Math.floor(h * ratio)
@@ -265,9 +301,15 @@ export function createView(canvas, marker, sim, cfg, poly) {
       renderer.setSize(Math.floor(w * ratio), Math.floor(h * ratio), false)
       dirty = true
     }
-    if (soft && !dirty && (!s.started || s.done)) return
-    frames++
+    // Let the water move at 24 Hz while waiting for the first helm input.
+    // Gestures and resizes always render immediately. Freeze the result.
     elapsed += dt
+    idleTime += dt
+    if (!dirty && s.done && finished) return
+    if (!dirty && !s.started && (soft || idleTime < 1 / 24)) return
+    idleTime = 0
+    finished = s.done
+    frames++
     const heading = s.psi + Math.PI / 2
     const aft = mode === 3
     const onboard = mode === 2 || aft
@@ -392,23 +434,28 @@ export function createView(canvas, marker, sim, cfg, poly) {
     camera.updateMatrixWorld()
     const distance = Math.hypot(s.x - focus.x, s.y - focus.y)
     p.set(focus.x, 1.45, focus.y).project(camera)
-    marker.hidden =
+    const hidden =
       !sc.zone ||
       distance < 6 ||
       p.z > 1 ||
       p.z < -1 ||
       Math.abs(p.x) > 1 ||
       Math.abs(p.y) > 1
-    marker.style.left = clamp((p.x * 0.5 + 0.5) * w, 40, w - 40) + 'px'
-    marker.style.top =
-      clamp((0.5 - p.y * 0.5) * h, portrait ? 141 : 85, h - 80) + 'px'
-    marker.textContent = distance.toFixed(distance < 10 ? 1 : 0) + ' ' + TUnit
-    renderer.shadowMap.needsUpdate = dirty || frames % (soft ? 8 : 2) === 0
+    if (marker.hidden !== hidden) marker.hidden = hidden
+    if (!hidden) {
+      marker.style.left = clamp((p.x * 0.5 + 0.5) * w, 40, w - 40) + 'px'
+      marker.style.top =
+        clamp((0.5 - p.y * 0.5) * h, portrait ? 141 : 85, h - 80) + 'px'
+      const label = distance.toFixed(distance < 10 ? 1 : 0) + ' ' + TUnit
+      if (marker.textContent !== label) marker.textContent = label
+    }
+    renderer.shadowMap.needsUpdate =
+      dirty || frames % (soft ? 8 : scale < 1 ? 4 : 2) === 0
     reflect(
       camera,
       { time: elapsed, sim: s, angle: heading, quay },
       goal,
-      dirty || frames % (soft ? 5 : 2) === 0,
+      dirty || frames % (soft ? 5 : scale < 1 ? 3 : 2) === 0,
     )
     renderer.render(scene, camera)
     dirty = false

@@ -1211,12 +1211,49 @@ wireChips("wxChips","wx","wx");
 wireChips("todChips","tod","tod");
 
 /* ── рычаги ── */
+// У каждого рычага свой палец. Отпускание другого пальца не прерывает жест.
+var activeDrags=new Map(), thrusterInputs=new Map();
+function bindDrag(el, move, begin){
+  function end(e){
+    if (activeDrags.get(el)===e.pointerId) activeDrags.delete(el);
+  }
+  el.addEventListener("pointerdown",function(e){
+    if (!sim || sim.done || dockView.blocked() || activeDrags.has(el)) return;
+    if (begin && !begin()) return;
+    el.setPointerCapture(e.pointerId);
+    activeDrags.set(el,e.pointerId);
+    move(e);
+  });
+  el.addEventListener("pointermove",function(e){
+    if (activeDrags.get(el)===e.pointerId) move(e);
+  });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(ev){
+    el.addEventListener(ev,end);
+  });
+}
+function setThruster(id,dir){
+  if (dir) {
+    if (!sim || sim.done || dockView.blocked() || !sim.hull.thruster) return;
+    thrusterInputs.set(id,dir);
+    sim.started=true;
+  } else if (!thrusterInputs.delete(id)) return;
+  if (sim) sim.thrusterDir=Array.from(thrusterInputs.values()).pop()||0;
+}
+function cancelHelmGestures(){
+  activeDrags.clear();
+  thrusterInputs.clear();
+  rudCtl.cancelTap();
+  if (sim) {
+    sim.thrusterDir=0;
+    sim.keyDiff=0;
+  }
+}
 function Lever(parent, cap, capBottom, onChange){
   var el=document.createElement("div"); el.className="lever";
   el.innerHTML='<span class="cap">'+cap+'</span><span class="capb">'+capBottom+'</span>'+
                '<span class="capn">N</span><div class="zero"></div><div class="knob">0</div>';
   parent.appendChild(el);
-  var knob=el.querySelector(".knob"), val=0, drag=null, KH=42;
+  var knob=el.querySelector(".knob"), val=0, KH=42;
   function set(v){
     val=clamp(Math.round(v),-100,100);
     if (Math.abs(val)<7) val=0;
@@ -1225,15 +1262,10 @@ function Lever(parent, cap, capBottom, onChange){
     knob.textContent=val;
     onChange(val/100);
   }
-  el.addEventListener("pointerdown",function(e){ drag=e.pointerId; el.setPointerCapture(e.pointerId); move(e); });
-  el.addEventListener("pointermove",move);
-  el.addEventListener("pointerup",function(){ drag=null; });
-  el.addEventListener("pointercancel",function(){ drag=null; });
-  function move(e){
-    if(drag===null || e.pointerId!==drag) return;   // мультитач: чужой палец не дёргает рычаг
+  bindDrag(el,function(e){
     var r=el.getBoundingClientRect(), rel=(r.top+r.height/2 - e.clientY)/((r.height-KH-8)/2);
     set(rel*100);
-  }
+  });
   return { set:set, get:function(){return val/100;} };
 }
 var levers=[], rudCtl=null;
@@ -1253,7 +1285,7 @@ function buildControls(){
 /* руль */
 (function(){
   var box=document.getElementById("rudderBox"), knob=document.getElementById("rudderKnob"),
-      drag=null, lastTap=0, KW=46;
+      lastTap=0, KW=46;
   function set(deg){
     deg=clamp(Math.round(deg),-35,35); if(Math.abs(deg)<3) deg=0;
     var r=box.getBoundingClientRect(), span=(r.width-KW-10)/2;
@@ -1261,21 +1293,16 @@ function buildControls(){
     knob.textContent=deg+"°";
     if (sim){ sim.rudT=deg*DEG; sim.started=true; }
   }
-  rudCtl={set:set};
-  box.addEventListener("pointerdown",function(e){
-    var now=Date.now();
-    if (now-lastTap<350){ set(0); lastTap=0; return; }  // двойной тап = руль прямо
-    lastTap=now;
-    drag=e.pointerId; box.setPointerCapture(e.pointerId); move(e);
-  });
-  box.addEventListener("pointermove",move);
-  box.addEventListener("pointerup",function(){ drag=null; });
-  box.addEventListener("pointercancel",function(){ drag=null; });
-  function move(e){
-    if(drag===null || e.pointerId!==drag) return;   // мультитач: чужой палец не крутит руль
+  rudCtl={set:set,cancelTap:function(){ lastTap=0; }};
+  bindDrag(box,function(e){
     var r=box.getBoundingClientRect(), rel=(e.clientX-(r.left+r.width/2))/((r.width-KW-10)/2);
     set(rel*35);
-  }
+  },function(){
+    var now=Date.now();
+    if (now-lastTap<350){ set(0); lastTap=0; return false; }  // двойной тап = руль прямо
+    lastTap=now;
+    return true;
+  });
 })();
 /* подруливающее: держать */
 // по фидбеку: кнопка = сторона выброса струи, нос уходит в ПРОТИВОПОЛОЖНУЮ
@@ -1284,16 +1311,23 @@ function buildControls(){
   b.addEventListener("pointerdown",function(e){
     e.preventDefault();
     try{ b.setPointerCapture(e.pointerId); }catch(err){}   // мультитач: не терять палец
-    if(sim){ sim.thrusterDir=dir; sim.started=true; }
+    setThruster(e.pointerId,dir);
   });
-  ["pointerup","pointercancel"].forEach(function(ev){
-    b.addEventListener(ev,function(){ if(sim) sim.thrusterDir=0; });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(function(ev){
+    b.addEventListener(ev,function(e){ setThruster(e.pointerId,0); });
   });
 });
-document.getElementById("stopBtn").onclick=function(){
-  if(!sim) return;
-  sim.thrT=[0,0]; levers.forEach(function(l){l.set(0);});
-};
+function neutral(){
+  if(!sim || sim.done || dockView.blocked()) return;
+  // Сброс газа не прерывает удержание руля или подруливающего устройства.
+  activeDrags.forEach(function(id,el){
+    if(el.classList.contains("lever")) activeDrags.delete(el);
+  });
+  sim.keyDiff=0;
+  sim.thrT=[0,0];
+  syncLevers();
+}
+document.getElementById("stopBtn").onclick=neutral;
 document.getElementById("rstBtn").onclick=function(){ restart(); };
 document.getElementById("exitBtn").onclick=function(){ toSetup(); };
 document.getElementById("ovAgain").onclick=function(){ restart(); };
@@ -1307,16 +1341,16 @@ document.addEventListener("keydown",function(e){
   else if (e.key==="ArrowDown"){ sim.thrT[0]=clamp(sim.thrT[0]-step,-1,1); sim.thrT[1]=clamp(sim.thrT[1]-step,-1,1); syncLevers(); sim.started=true; e.preventDefault(); }
   else if (e.key==="ArrowLeft"){ rudCtl.set(sim.rudT/DEG-4); if(h.twin) sim.keyDiff=-0.4; e.preventDefault(); }
   else if (e.key==="ArrowRight"){ rudCtl.set(sim.rudT/DEG+4); if(h.twin) sim.keyDiff=0.4; e.preventDefault(); }
-  else if (e.key===" "){ sim.thrT=[0,0]; syncLevers(); e.preventDefault(); }
+  else if (e.key===" "){ neutral(); e.preventDefault(); }
   else if (e.key==="c"||e.key==="C"){ rudCtl.set(0); }
-  else if (e.key==="q"||e.key==="Q"){ sim.thrusterDir=1; sim.started=true; }
-  else if (e.key==="e"||e.key==="E"){ sim.thrusterDir=-1; sim.started=true; }
+  else if (e.key==="q"||e.key==="Q"){ setThruster("q",1); }
+  else if (e.key==="e"||e.key==="E"){ setThruster("e",-1); }
   else if (e.key==="r"||e.key==="R"){ restart(); }
 });
 document.addEventListener("keyup",function(e){
   if (!sim) return;
   if (e.key==="ArrowLeft"||e.key==="ArrowRight") sim.keyDiff=0;
-  if (e.key==="q"||e.key==="Q"||e.key==="e"||e.key==="E") sim.thrusterDir=0;
+  if (e.key==="q"||e.key==="Q"||e.key==="e"||e.key==="E") setThruster(e.key.toLowerCase(),0);
 });
 function syncLevers(){
   if (levers.length===2){ levers[0].set(sim.thrT[0]*100); levers[1].set(sim.thrT[1]*100); }
@@ -1366,6 +1400,10 @@ function toSetup(){
   document.getElementById("setup").classList.remove("hidden");
 }
 var acc=0;
+function hudText(id,value){
+  var el=document.getElementById(id);
+  if (el.textContent!==value) el.textContent=value;
+}
 function loop(ts){
   raf=requestAnimationFrame(loop);
   if (!sim || dockView.blocked()){ lastTs=0; return; }
@@ -1378,16 +1416,17 @@ function loop(ts){
   if(!dockView.render(sim,dt)) draw(sim);
   // HUD
   var spd=Math.hypot(sim.u,sim.v)/KN;
-  document.getElementById("hudSpd").textContent=spd.toFixed(1);
+  hudText("hudSpd",spd.toFixed(1));
   var t=Math.floor(sim.started?sim.time:0);
-  document.getElementById("hudTime").textContent=Math.floor(t/60)+":"+("0"+t%60).slice(-2);
+  hudText("hudTime",Math.floor(t/60)+":"+("0"+t%60).slice(-2));
   document.getElementById("dmgBar").style.width=sim.damage+"%";
   // живой ветер: стрелка гуляет с порывами
   document.getElementById("windArrow").style.transform="rotate("+(sim.wDirNow+180-dockView.bearing())+"deg)";
-  document.getElementById("windHudV").textContent=Math.round(sim.wSpdNow)+" "+T("dockKn")+" · "+dirName(cfg.windDir);
+  hudText("windHudV",Math.round(sim.wSpdNow)+" "+T("dockKn")+" · "+dirName(cfg.windDir));
 }
 
 function showResult(){
+  cancelHelmGestures();
   hap(sim.failed ? "error" : "success");
   var ov=document.getElementById("overlay");
   var stars = sim.failed?0 : (sim.maxImp<0.35&&sim.damage===0?3 : sim.damage<25?2:1);
