@@ -1,7 +1,18 @@
 // Проверяем настоящую физику тренажёра без Telegram, DOM или GPU.
 import assert from 'node:assert/strict'
 import { pageCode } from './_page_code.mjs'
-import { loads, toggle } from './dock3d/lines.js'
+import {
+  adjust,
+  attachment,
+  cleats,
+  force,
+  label,
+  limit,
+  loads,
+  secured,
+  toggle,
+  toggleOne,
+} from './dock3d/lines.js'
 import { lightSectors } from './dock3d/scene.js'
 import { atmosphere } from './dock3d/sea.js'
 
@@ -56,6 +67,19 @@ for (cfg.hull of ['sail', 'cat', 'pow']) {
       Object.assign(s, s.sc.zone.ghost)
       toggle(s, false)
       assert.ok(s.lines[0] && s.lines[1])
+      const posts = cleats(
+        s.sc.walls.find((w) => w.quay),
+        s.sc.H,
+      )
+      assert.notEqual(s.lines[0].x, s.lines[1].x)
+      for (const line of s.lines.slice(0, 2))
+        assert.ok(posts.some((p) => line.x === p.x && line.y === p.y))
+      assert.deepEqual(
+        s.lines.slice(0, 2).map(label),
+        cfg.scen === 'alongside'
+          ? ['dockStern', 'dockBow']
+          : ['dockPortSide', 'dockStbdSide'],
+      )
       assert.deepEqual(loads(s), { fx: 0, fy: 0, moment: 0 })
       toggle(s, false)
     }
@@ -127,3 +151,71 @@ drift.u = 0.5144
 step(drift, 1 / 60)
 assert.ok(Math.abs(drift.waterU) < 1e-8)
 console.log('dock OK: секторы огней, освещение и скорость относительно воды.')
+
+// Свободный понтон с двух сторон. Каждый конец и якорь независимы.
+cfg.scen = 'free'
+cfg.hull = 'sail'
+for (const side of [1, -1]) {
+  const s = newSim()
+  Object.assign(s, { x: 22, y: 30 - side * 4.1, psi: 0 })
+  toggle(s, false)
+  const [stern, bow] = s.lines
+  assert.equal(Math.sign(bow.v), side)
+  assert.equal(bow.side, side)
+  assert.ok(bow.y > 28 && bow.y < 32)
+  assert.equal(force(s, stern).tension, 0)
+  adjust(s, 0, -1)
+  assert.ok(force(s, stern).tension > 0)
+  assert.equal(force(s, bow).tension, 0)
+  for (let i = 0; i < 10; i++) adjust(s, 0, -1)
+  assert.equal(adjust(s, 0, -1), 'dockTaut')
+  assert.ok(force(s, stern).tension <= 1800.01)
+  adjust(s, 0, 1)
+  adjust(s, 0, 1)
+  assert.equal(force(s, stern).tension, 0)
+  toggleOne(s, 0)
+  assert.ok(!s.lines[0] && secured(s, false))
+  s.u = 0.31
+  assert.equal(toggleOne(s, 0), 'dockSlow')
+  s.u = 0
+  toggleOne(s, 0)
+  assert.equal(s.lines[1], bow)
+  assert.notEqual(s.lines[0].x, bow.x)
+  toggle(s, true)
+  toggle(s, false)
+  assert.ok(secured(s, true) && !secured(s, false))
+  for (let i = 0; i < 60; i++) adjust(s, 2, 1)
+  assert.equal(s.lines[2].slack, limit(2).max)
+  for (let i = 0; i < 60; i++) adjust(s, 2, -1)
+  assert.ok(Math.abs(s.lines[2].slack - limit(2).min) < 1e-8)
+}
+const partial = newSim()
+Object.assign(partial, { x: 33, y: 34.1, psi: 0 })
+toggle(partial, false)
+assert.ok(partial.lines[0] && !partial.lines[1])
+assert.equal(toggleOne(partial, 1), 'dockCloser')
+
+// Порывистый ветер при разном радиусе. Закреплённая точка не движется.
+for (cfg.hull of ['sail', 'cat', 'pow']) {
+  const s = newSim()
+  Object.assign(s, { windKn: 14, windDir: 270, gust: 2, psi: 0 })
+  toggle(s, true)
+  const line = s.lines[2]
+  const { x, y } = line
+  adjust(s, 2, 1)
+  let peak = 0
+  for (let tick = 0; tick < 1800; tick++) {
+    step(s, 1 / 60)
+    const a = attachment(s, line)
+    peak = Math.max(peak, Math.hypot(a.x - x, a.y - y))
+  }
+  assert.ok(peak > line.slack && peak < line.slack + 1, cfg.hull + ' ' + peak)
+  assert.equal(line.x, x)
+  assert.equal(line.y, y)
+  assert.equal(s.hits, 0)
+  toggle(s, true)
+  assert.deepEqual(loads(s), { fx: 0, fy: 0, moment: 0 })
+}
+console.log(
+  'dock OK: кнехты, работа с одним концом и нагрузка на якорь при ветре 14 узлов.',
+)

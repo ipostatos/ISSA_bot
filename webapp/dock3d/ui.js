@@ -68,7 +68,7 @@ var dockView = (function () {
       ['anchorBtn', 2],
       ['linesBtn', 0],
     ]) {
-      const on = !!sim?.lines[k]
+      const on = !!(sim && lines && lines.secured(sim, k === 2))
       el(id).classList.toggle('secured', on)
       el(id).setAttribute('aria-pressed', on)
     }
@@ -77,6 +77,7 @@ var dockView = (function () {
     view?.invalidate()
   }
   function failed(error) {
+    closeRig()
     console.warn('3D view unavailable', error)
     request++
     view?.dispose()
@@ -92,6 +93,7 @@ var dockView = (function () {
     if (view) failed('WebGL context lost')
   })
   async function change(on) {
+    closeRig()
     view?.cancelGesture()
     const token = ++request
     if (on && !view) {
@@ -126,22 +128,142 @@ var dockView = (function () {
     view.setCamera(camera)
     notice(['dockView', 'dockChase', 'dockCockpit'][camera], 1200)
   }
+  // The first tap secures any reachable lines. Subsequent taps only open or
+  // collapse the controls, so checking tension cannot accidentally cast off.
+  const panel = el('rigPanel')
+  let rig = null
+  function closeRig() {
+    panel.hidden = true
+    if (rig) view?.invalidate()
+    rig = null
+    el('linesBtn').setAttribute('aria-expanded', 'false')
+    el('anchorBtn').setAttribute('aria-expanded', 'false')
+  }
+  function rigButton(text, action, label = text) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = text
+    b.setAttribute('aria-label', label)
+    b.onclick = () => {
+      if (sim && !sim.done && !paused && !loading && spatial && rig) action()
+    }
+    return b
+  }
+  function renderRig() {
+    if (!rig) return
+    for (const { i, reading, minus, plus } of rig.rows) {
+      const line = sim.lines[i]
+      if (!line) continue
+      const kN = lines.force(sim, line).tension / 1000
+      const text =
+        line.slack.toFixed(i === 2 ? 2 : 1) +
+        ' ' +
+        T('dockMeter') +
+        ' · ' +
+        (kN < 0.05 ? T('dockSlack') : kN.toFixed(1) + ' ' + T('dockKNForce'))
+      if (reading.textContent !== text) reading.textContent = text
+      reading.classList.toggle('loaded', kN >= 0.05)
+      const { min, max } = lines.limit(i)
+      minus.disabled = line.slack <= min + 0.001
+      plus.disabled = line.slack >= max - 0.001
+    }
+  }
+  function openRig(anchor) {
+    closeRig()
+    el(anchor ? 'anchorBtn' : 'linesBtn').setAttribute('aria-expanded', 'true')
+    const rows = []
+    const pair = anchor ? null : lines.pair(sim)
+    panel.replaceChildren()
+    for (const i of anchor ? [2] : [0, 1]) {
+      const row = document.createElement('div')
+      const info = document.createElement('div')
+      const name = T(anchor ? 'dockSwing' : lines.label(pair[i]))
+      const label = document.createElement('strong')
+      label.textContent = name
+      const reading = document.createElement('span')
+      info.append(label, reading)
+      row.append(info)
+      const active = !!sim.lines[i]
+      const adjust = (direction) => {
+        const warning = lines.adjust(sim, i, direction)
+        if (warning) notice(warning, 1200)
+        renderRig()
+        view?.invalidate()
+      }
+      if (active) {
+        const minus = rigButton(
+          '−',
+          () => adjust(-1),
+          name + ' · ' + T('dockHaul'),
+        )
+        const plus = rigButton(
+          '+',
+          () => adjust(1),
+          name + ' · ' + T('dockEase'),
+        )
+        row.append(minus, plus)
+        rows.push({ i, reading, minus, plus })
+      }
+      const action = T(anchor ? 'dockWeigh' : active ? 'dockSlip' : 'dockBelay')
+      const button = rigButton(
+        action,
+        () => {
+          const warning = anchor
+            ? lines.toggle(sim, true)
+            : lines.toggleOne(sim, i)
+          if (warning) {
+            notice(warning, 1200)
+            return
+          }
+          if (lines.secured(sim, anchor)) openRig(anchor)
+          else {
+            closeRig()
+            notice(anchor ? 'dockRaised' : 'dockCastOff', 1300)
+          }
+          controls()
+        },
+        name + ' · ' + action,
+      )
+      button.className = active ? 'release' : 'makeFast'
+      row.append(button)
+      panel.append(row)
+    }
+    rig = { anchor, rows }
+    panel.hidden = false
+    view.invalidate()
+    renderRig()
+  }
   function toggle(anchor) {
-    if (!sim || !lines || sim.done) return
-    const warn = lines.toggle(sim, anchor)
-    notice(
-      warn ||
-        (anchor
-          ? sim.lines[2]
+    if (!sim || !lines || sim.done || paused || loading) return
+    if (spatial && lines.secured(sim, anchor)) {
+      if (rig?.anchor === anchor) closeRig()
+      else openRig(anchor)
+      return
+    }
+    const warning = lines.toggle(sim, anchor)
+    if (warning) {
+      notice(warning, 1600)
+      return
+    }
+    if (spatial) {
+      openRig(anchor)
+      // Replace the introductory hint with the live readout.
+      el('goalTip').style.opacity = 0
+    } else {
+      notice(
+        anchor
+          ? lines.secured(sim, true)
             ? 'dockDropped'
             : 'dockRaised'
-          : sim.lines[0]
+          : lines.secured(sim, false)
             ? 'dockFast'
-            : 'dockCastOff'),
-      1600,
-    )
+            : 'dockCastOff',
+        1600,
+      )
+    }
     controls()
   }
+  canvas.addEventListener('pointerdown', closeRig)
   el('anchorBtn').onclick = () => toggle(true)
   el('linesBtn').onclick = () => toggle(false)
 
@@ -164,10 +286,12 @@ var dockView = (function () {
   window.__navBack = () => {
     if (!sim) return false
     if (paused) pause(false)
+    else if (rig) closeRig()
     else toSetup()
     return true
   }
   function reset() {
+    closeRig()
     controls()
     view?.setCamera(0)
     camera = 0
@@ -179,6 +303,7 @@ var dockView = (function () {
     if (cfg.mode === '3d') change(true)
   }
   function end() {
+    closeRig()
     request++
     view?.dispose()
     view = null
@@ -215,7 +340,8 @@ var dockView = (function () {
   function render(s, dt) {
     if (!spatial) return false
     try {
-      view.render(s, dt)
+      view.render(s, dt, !!rig?.anchor)
+      renderRig()
       showApproach(s)
       const heading = ((Math.round(s.psi / DEG + 90) % 360) + 360) % 360
       el('course').textContent = String(heading).padStart(3, '0') + '°'
@@ -232,10 +358,11 @@ var dockView = (function () {
   }
   function drawLines(ctx, s) {
     ctx.save()
-    ctx.strokeStyle = '#ffcf70'
     ctx.lineWidth = 2 * dpr
     s.lines.forEach((line) => {
       if (!line) return
+      ctx.strokeStyle =
+        lines.force(s, line).tension >= 50 ? '#ffa442' : '#ffe6a5'
       const a = lines.attachment(s, line)
       ctx.beginPath()
       ctx.moveTo(...W2S(a.x, a.y))

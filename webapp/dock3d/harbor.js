@@ -1,3 +1,4 @@
+import { cleats } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
 import { Batch, random, visitor } from './model.js'
 
@@ -103,9 +104,9 @@ export function harbor(sc, lights) {
         y - 0.025,
       )
   }
-  for (let i = x + 2; i < x + w - 1; i += 4) {
-    b.cyl(0x263336, i, 0.89, y + 0.44, 0.095, 0.15, 0.22)
-    b.cyl(0x405669, i, 1.015, y + 0.44, 0.154, 0.154, 0.04)
+  for (const post of cleats(quay, sc.H)) {
+    b.cyl(0x263336, post.x, 0.89, post.y, 0.095, 0.15, 0.22)
+    b.cyl(0x405669, post.x, 1.015, post.y, 0.154, 0.154, 0.04)
   }
   for (const p of sc.poles) {
     b.cyl(0x815b3a, p.x, 0.92, p.y, p.r, p.r, 2.1)

@@ -1,4 +1,4 @@
-import { attachment } from './lines.js'
+import { attachment, force } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
 import { vessel } from './model.js'
 import { harbor } from './harbor.js'
@@ -168,14 +168,31 @@ export function createView(canvas, marker, sim, cfg, poly) {
   const goal = target(sc.zone, poly, css.getPropertyValue('--ok').trim())
   scene.add(world, boat, goal)
   const reflect = sea(scene, renderer, soft, sky, (cfg.windDir * Math.PI) / 180)
+  // Reuse a subdivided cylinder for each line. Bend it in world gravity
+  // when eased, and pull it straight under load without allocating new meshes.
+  const tube = new T.CylinderGeometry(0.036, 0.036, 1, 6, 8, true)
+  const rest = tube.attributes.position
+  const down = new T.Vector3(),
+    inverse = new T.Quaternion()
   const cables = Array.from({ length: 3 }, () => {
-    const cable = new T.Mesh(
-      new T.CylinderGeometry(0.038, 0.038, 1, 6),
-      new T.MeshBasicMaterial({ color: 0xf9cb75 }),
-    )
+    const cable = new T.Mesh(tube.clone(), new T.MeshBasicMaterial())
+    cable.frustumCulled = false
     scene.add(cable)
     return cable
   })
+  const radius = new T.LineLoop(
+    new T.BufferGeometry().setFromPoints(
+      new T.EllipseCurve(0, 0, 1, 1).getPoints(96),
+    ),
+    new T.LineDashedMaterial({
+      color: 0xffcf70,
+      dashSize: 0.12,
+      gapSize: 0.076,
+    }),
+  )
+  radius.rotation.x = -Math.PI / 2
+  radius.computeLineDistances()
+  goal.add(radius)
   const focus = sc.zone?.ghost || {
     x: quay.x + quay.w / 2,
     y: quay.y + quay.h / 2,
@@ -229,7 +246,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     zoom = clamp(zoom + e.deltaY * 0.001, 0.64, 1.65)
     dirty = true
   }
-  function render(s, dt) {
+  function render(s, dt, showRadius) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
@@ -272,12 +289,49 @@ export function createView(canvas, marker, sim, cfg, poly) {
       cable.visible = !!line
       if (!line) return
       const a = attachment(s, line)
-      cable.position.set(a.x, hull.twin ? 1.35 : 1.12, a.y)
-      p.set(line.x, i === 2 ? -4 : 1, line.y).sub(cable.position)
+      const anchor = i === 2
+      const gap = Math.hypot(line.x - a.x, line.y - a.y)
+      const sag = anchor
+        ? 0
+        : Math.min(
+            0.69,
+            0.43 * Math.sqrt(Math.max(0, line.slack ** 2 - gap ** 2)),
+          )
+      cable.material.color.setHex(
+        force(s, line).tension >= 50 ? 0xffa442 : 0xffe6a5,
+      )
+      cable.position.set(a.x, (hull.twin ? 1.35 : 1.12) + boat.position.y, a.y)
+      p.set(line.x, anchor ? -0.02 : 1, line.y).sub(cable.position)
+      // Only show the emerging part of the rode above the water.
+      if (anchor) {
+        p.x *= 0.2
+        p.z *= 0.2
+      }
       cable.position.addScaledVector(p, 0.5)
-      cable.scale.y = p.length()
+      const length = p.length()
       cable.quaternion.setFromUnitVectors(up, p.normalize())
+      down
+        .set(0, -sag, 0)
+        .applyQuaternion(inverse.copy(cable.quaternion).invert())
+      const vertices = cable.geometry.attributes.position
+      for (let j = 0; j < vertices.count; j++) {
+        const t = rest.getY(j),
+          curve = 1 - 4 * t * t
+        vertices.setXYZ(
+          j,
+          rest.getX(j) + curve * down.x,
+          t * length + curve * down.y,
+          rest.getZ(j) + curve * down.z,
+        )
+      }
+      vertices.needsUpdate = true
     })
+    const anchorLine = s.lines[2]
+    radius.visible = !!anchorLine && showRadius
+    if (radius.visible) {
+      radius.position.set(anchorLine.x, 0.085, anchorLine.y)
+      radius.scale.setScalar(anchorLine.slack)
+    }
     sun.position.set(s.x, 0, s.y).add(sunOffset)
     sun.target.position.set(s.x, 0, s.y)
     const orbit = (mode === 0 ? approach : -heading) + pan

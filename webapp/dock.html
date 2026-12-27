@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="theme.css?v=3">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="nav.js?v=3"></script>
-<script src="i18n.dict.js?v=4"></script>
+<script src="i18n.dict.js?v=5"></script>
 <script src="i18n.js?v=3"></script>
 <script src="icons.js?v=3"></script>
 <style>
@@ -238,6 +238,31 @@
     .lever{height:min(36vh,calc(100vh - 174px))}
     #stopBtn{height:42px}
   }
+  #rigPanel{position:absolute;left:9px;top:109px;width:min(320px,calc(100% - 18px));
+    padding:6px 8px;background:rgba(8,18,30,.92);border:1px solid #ffffff35;
+    color:#fff;border-radius:14px;font-size:13px;font-variant-numeric:tabular-nums}
+  #rigPanel>div{display:flex;gap:5px;align-items:center}
+  #rigPanel>div+div{margin-top:6px;padding-top:6px;border-top:1px solid #ffffff24}
+  #rigPanel>div>div{flex:1;line-height:1.35}
+  #rigPanel span{color:#b4cede;display:block;font-size:11px}
+  #rigPanel .loaded{color:#ffce7b}
+  #rigPanel button{height:40px;min-width:40px;border-radius:10px;font-size:20px;font-weight:700;
+    color:#e6f4ff;background:#25455c;border:1px solid #ffffff2b;cursor:pointer;padding:0 5px}
+  #rigPanel .release,#rigPanel .makeFast{font-size:12px;min-width:74px}
+  #rigPanel .release{color:#ffcead;background:#473939}
+  #rigPanel .makeFast{background:var(--accent);color:var(--accent-text)}
+  #rigPanel button:disabled{opacity:.5}
+  #rigPanel button:active{background:var(--accent);color:var(--accent-text)}
+  #rigPanel:not([hidden]) ~ #approach{display:none}
+  @media(max-height:690px){
+    #rigPanel:not([hidden]) ~ #goalTip:not(.intro){top:226px;bottom:auto}
+  }
+  @media(max-height:410px) and (orientation:landscape){
+    #rigPanel{width:min(320px,calc(100vw - 165px));top:101px}
+    #rigPanel button{height:34px}
+    #rigPanel>div+div{margin-top:3px;padding-top:3px}
+    #rigPanel:not([hidden]) ~ #goalTip:not(.intro){top:106px;left:auto;right:8px;transform:none;max-width:calc(100% - 350px)}
+  }
 </style>
 </head>
 <body>
@@ -332,6 +357,7 @@
       <canvas id="perspective"></canvas>
       <canvas id="sea"></canvas>
       <div id="target3d" hidden></div>
+      <div id="rigPanel" hidden></div>
       <div id="approach" hidden><b id="gap"></b><span id="approachHint"></span><i id="holdBar"></i></div>
       <div id="goalTip"></div>
       <div class="hud">
@@ -364,8 +390,8 @@
         </div>
       </div>
       <div id="helmTools" class="hidden">
-        <button id="linesBtn" class="tbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 7h20M6 7l2 11h8l2-11M4 20h16M2 14l20-4"/></svg><span data-i18n="dockLines"></span></button>
-        <button id="anchorBtn" class="tbtn"><span data-icon="anchor"></span><span data-i18n="dockAnchor"></span></button>
+        <button id="linesBtn" aria-controls="rigPanel" class="tbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 7h20M6 7l2 11h8l2-11M4 20h16M2 14l20-4"/></svg><span data-i18n="dockLines"></span></button>
+        <button id="anchorBtn" aria-controls="rigPanel" class="tbtn"><span data-icon="anchor"></span><span data-i18n="dockAnchor"></span></button>
       </div>
       <div id="topBtns">
         <button class="tbtn" id="modeBtn">3D</button>
@@ -1383,6 +1409,6 @@ if (window.Icons) Icons.hydrate();
 document.getElementById("game").addEventListener("touchmove",
   function(e){ e.preventDefault(); }, {passive:false});
 </script>
-<script src="dock3d/ui.js?v=2"></script>
+<script src="dock3d/ui.js?v=3"></script>
 </body>
 </html>
