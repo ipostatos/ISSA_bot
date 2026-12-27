@@ -1,6 +1,6 @@
 import { cleats } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
-import { Batch, random, visitor } from './model.js'
+import { Batch, random, visitor } from './model.js?v=2'
 
 // Soft halos share one tiny texture and one draw per group of lamps.
 function halos() {
@@ -35,7 +35,7 @@ function halos() {
   }
 }
 
-export function harbor(sc, lights) {
+export function harbor(sc, lights, eco = false) {
   const world = new T.Group(),
     b = new Batch(),
     far = new Batch(),
@@ -122,37 +122,52 @@ export function harbor(sc, lights) {
       Math.max(box.h, box.w) / 11.3,
     )
     guest.position.set(box.x + box.w / 2, 0, box.y + box.h / 2)
+    // The lines fix the berth position but the neighbours still ride the waves.
+    guest.userData.mooring = {
+      x: guest.position.x,
+      y: guest.position.z,
+      psi: -guest.rotation.y - Math.PI / 2,
+      hull: { L: Math.max(box.w, box.h), B: Math.min(box.w, box.h) },
+    }
     world.add(guest)
   }
   // Buoy line at the soft limits of the exercise area.
+  const floats = new Batch()
   for (let i = 1; i < sc.H; i += 4)
     for (const edge of [0, sc.W]) {
-      b.ball(0xeb5b25, edge, 0.1, i, 0.21, 0.3, 0.21, 6)
-      b.cyl(0xffffff, edge, 0.23, i, 0.19, 0.198, 0.072, 6)
+      floats.ball(0xeb5b25, edge, 0.1, i, 0.21, 0.3, 0.21, 6)
+      floats.cyl(0xffffff, edge, 0.23, i, 0.19, 0.198, 0.072, 6)
     }
   for (let i = 1; i < sc.W; i += 4) {
-    b.ball(0xeb5b25, i, 0.1, 0, 0.2, 0.3, 0.2, 6)
-    if (sc.kind === 'free') b.ball(0xeb5b25, i, 0.1, sc.H, 0.2, 0.3, 0.2, 6)
+    floats.ball(0xeb5b25, i, 0.1, 0, 0.2, 0.3, 0.2, 6)
+    if (sc.kind === 'free')
+      floats.ball(0xeb5b25, i, 0.1, sc.H, 0.2, 0.3, 0.2, 6)
   }
+  const buoys = floats.build()
+  buoys.name = 'buoys'
+  buoys.castShadow = false
+  world.add(buoys)
   for (let i = x + 3; i < x + w - 1; i += 9) {
     b.cyl(0x273b4d, i, 1.41, y + 0.62, 0.068, 0.084, 1.29)
     b.cyl(0xffefd0, i, 2.08, y + 0.62, 0.106, 0.106, 0.21)
     b.cyl(0x344354, i, 2.22, y + 0.62, 0.12, 0.12, 0.09)
     if (lights) {
       lampPositions.push(new T.Vector3(i, 2.08, y + 0.62))
-      world.add(
-        new T.PointLight(0xffc26e, 14, 7)
-          .translateX(i)
-          .translateY(2.15)
-          .translateZ(y + 0.52),
-      )
+      if (!eco)
+        world.add(
+          new T.PointLight(0xffc26e, 14, 7)
+            .translateX(i)
+            .translateY(2.15)
+            .translateZ(y + 0.52),
+        )
     }
   }
   if (lights) world.add(glow(lampPositions, 4.5, 0xffc880))
   world.add(b.build())
   const coastMesh = new Batch()
   function tree(x, y, z, size) {
-    far.cyl(0x694633, x, y + size * 0.22, z, 0.12, 0.17, size * 0.5, 5)
+    if (!eco)
+      far.cyl(0x694633, x, y + size * 0.22, z, 0.12, 0.17, size * 0.5, 5)
     if (rng() < 0.5)
       far.ball(
         pick([0x23412c, 0x294838, 0x345031]),
@@ -183,7 +198,7 @@ export function harbor(sc, lights) {
       roof = pick([0xbc532f, 0x9a4227, 0xcf633b, 0x98482c]),
       wall = pick([0xffe6be, 0xfffcf2, 0xffefcf, 0xffd995, 0xf5c297, 0xf5ebd9])
     far.box(wall, x, y + h / 2, z, w, h, l)
-    far.box(0xead8b5, x, top, z, w + 0.28, 0.23, l + 0.3)
+    if (!eco) far.box(0xead8b5, x, top, z, w + 0.28, 0.23, l + 0.3)
     for (const s of [-1, 1]) {
       far.box(
         roof,
@@ -202,7 +217,7 @@ export function harbor(sc, lights) {
         [x + s * w * 0.5, top + l * 0.165, z],
       )
     }
-    far.box(wall, x + w * 0.29, top + 1, z, 0.59, 2, 0.56)
+    if (!eco) far.box(wall, x + w * 0.29, top + 1, z, 0.59, 2, 0.56)
     const dark = pick([0x254942, 0x293d49, 0x4c5754])
     function pane(x, y, z, dx, dz) {
       const on = lights && windowSeed() < 0.41
@@ -214,13 +229,14 @@ export function harbor(sc, lights) {
         [x + dx, y + 0.81, z + dz],
         [x - dx, y + 0.81, z - dz],
       )
-      far.face(
-        0xfff0ce,
-        [x - dx, y - 0.84, z - dz],
-        [x + dx, y - 0.84, z + dz],
-        [x + dx, y - 0.95, z + dz],
-        [x - dx, y - 0.95, z - dz],
-      )
+      if (!eco)
+        far.face(
+          0xfff0ce,
+          [x - dx, y - 0.84, z - dz],
+          [x + dx, y - 0.84, z + dz],
+          [x + dx, y - 0.95, z + dz],
+          [x - dx, y - 0.95, z - dz],
+        )
     }
     for (let j = 0; j < Math.floor(h / 2.75); j++) {
       for (let i = -1; i <= 1; i++)
@@ -350,10 +366,11 @@ export function harbor(sc, lights) {
     )
     far.box(0xede8de, x, 0.3, z, k * 9, 0.8, 2)
   }
-  for (let j = 0; j < 3; j++) {
+  for (let j = 0; j < (eco ? 2 : 3); j++) {
     let prev
-    for (let i = 0; i <= 220; i++) {
-      const a = (i / 220) * Math.PI * 2,
+    const segments = eco ? 96 : 220
+    for (let i = 0; i <= segments; i++) {
+      const a = (i / segments) * Math.PI * 2,
         r = 155 + j * 76
       const h =
         (20 +

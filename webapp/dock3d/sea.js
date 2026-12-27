@@ -1,5 +1,5 @@
 import * as T from '../vendor/three/three.module.min.js'
-import { random } from './model.js'
+import { random } from './model.js?v=2'
 function noise() {
   const n = 256,
     raw = new Uint8Array(n * n * 4),
@@ -19,6 +19,67 @@ void main(){
  world=(modelMatrix*vec4(position,1.)).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
+// Keep a fine grid in the playable 44 × 64 m basin. Stretch only the
+// outermost ring to the horizon. There is no per-frame CPU vertex upload.
+function surfaceGrid(eco) {
+  const segments = eco ? 48 : 72
+  const grid = new T.PlaneGeometry(96, 96, segments, segments)
+  const pos = grid.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i)
+    if (Math.abs(x) === 48) pos.setX(i, Math.sign(x) * 450)
+    if (Math.abs(y) === 48) pos.setY(i, Math.sign(y) * 450)
+  }
+  grid.rotateX(-Math.PI / 2)
+  grid.translate(22, 0, 32)
+  return grid
+}
+
+const swellShader = `
+uniform vec4 swell[3];
+vec3 surface(vec2 p) {
+  vec3 displacement=vec3(0.);
+  for (int i=0;i<3;i++) {
+    vec4 w=swell[i];
+    float phase=dot(w.xy,p)+w.w;
+    displacement+=vec3(sin(phase),w.xy*cos(phase))*w.z;
+  }
+  vec2 edge=abs(p-vec2(22.,32.));
+  return displacement*(1.-smoothstep(36.,46.,max(edge.x,edge.y)));
+}`
+const surfaceVertex =
+  swellShader +
+  `
+varying vec3 world;
+varying vec2 gradient;
+void main(){
+ world=(modelMatrix*vec4(position,1.)).xyz;
+ vec3 sea=surface(world.xz);
+ world.y+=sea.x;
+ gradient=sea.yz;
+ gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+}`
+
+// The target outline and anchor radius must remain on the moving surface.
+function floatOverlay(object, swell) {
+  if (!object?.material) return
+  object.material.onBeforeCompile = (shader) => {
+    shader.uniforms.swell = swell
+    shader.vertexShader =
+      swellShader +
+      '\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+       vec3 pos=(modelMatrix*vec4(transformed,1.)).xyz;
+       transformed+=vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y)
+         * surface(pos.xz).x / vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),
+            dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz));`,
+      )
+  }
+}
+
 // Display colours are shared by the sky, distant water and Three's fog.
 // Keep the sun direction in world space, including in the reflected camera.
 export function atmosphere(cfg) {
@@ -94,6 +155,8 @@ void main(){
 }`
 const waterShader = `
 uniform sampler2D dimples,reflection;
+varying vec2 gradient;
+uniform vec3 zenith;
 uniform mat4 mirror;
 uniform vec3 boat,light,water,horizon;
 uniform vec4 berth;
@@ -124,7 +187,8 @@ void main(){
         .65*wave(waves*vec2(2.6,4.4)+vec2(-.35*t,-drift*1.42));
  vec2 q=mat2(.866,.5,-.5,.866)*waves;
  vec2 b=wave(q*vec2(5.,10.)-vec2(t*.57,t*1.3))+.66*wave(p*vec2(18.,30.)+vec2(t*1.3,t*.66));
- vec2 slope=(a*.128+b*.108)*(.68+min(22.,wind)*.049);
+ vec2 ripples=(a*.128+b*.108)*(.27+min(22.,wind)*.067);
+ vec2 slope=mat2(windDir.y,-windDir.x,windDir.x,windDir.y)*ripples-gradient;
  vec3 n=normalize(vec3(slope.x,1.,slope.y));
  vec3 r=reflect(-v,n);
  float fres=pow(max(0.,1.-max(0.,dot(n,v))),3.);
@@ -133,11 +197,15 @@ void main(){
  vec3 col=mix(vec3(.025,.69,.674),vec3(.013,.29,.403),depth);
  col+=vec3(.0,.071,.075)*(broad+a.y*.7+b.y*.43);
  col*=water;
+ #ifdef ECONOMY
+ vec3 refl=mix(horizon,zenith,smoothstep(.0,.75,r.y));
+ #else
  vec4 proj=mirror*vec4(world,1.);
  vec2 uv=proj.xy/proj.w*.5+.5;
  uv+=slope*vec2(.13,.38)*min(1.,18./dist);
  vec3 refl=texture2D(reflection,clamp(uv,.002,.998)).rgb;
  refl=pow(max(refl,vec3(0.)),vec3(.4545));
+ #endif
  col=mix(col,refl, min(.94,.16+.13*dusk+fres*.82));
  vec2 rel=p-boat.xy;
  rel=mat2(cos(boat.z),-sin(boat.z),sin(boat.z),cos(boat.z))*rel;
@@ -167,7 +235,15 @@ void main(){
  col=mix(col,horizon,smoothstep(visibility.x,visibility.y,dist));
  gl_FragColor=vec4(col,1.);
 }`
-export function sea(scene, renderer, software, skyState, windDirection) {
+export function sea(
+  scene,
+  renderer,
+  software,
+  skyState,
+  windDirection,
+  eco,
+  goal,
+) {
   const dimples = noise()
   const display = (color) => color.clone().convertLinearToSRGB()
   const uniforms = {
@@ -192,10 +268,9 @@ export function sea(scene, renderer, software, skyState, windDirection) {
   )
   sky.renderOrder = 10
   scene.add(sky)
-  const target = new T.WebGLRenderTarget(
-    software ? 448 : 768,
-    software ? 320 : 512,
-  )
+  const target = eco
+    ? null
+    : new T.WebGLRenderTarget(software ? 448 : 768, software ? 320 : 512)
   const cam = new T.PerspectiveCamera()
   const mirror = new T.Matrix4(),
     v = new T.Vector3(),
@@ -203,7 +278,8 @@ export function sea(scene, renderer, software, skyState, windDirection) {
   const seaU = {
     ...uniforms,
     mirror: { value: mirror },
-    reflection: { value: target.texture },
+    reflection: { value: target?.texture ?? null },
+    swell: { value: Array.from({ length: 3 }, () => new T.Vector4()) },
     water: { value: display(skyState.water) },
     visibility: { value: new T.Vector2(65, 280) },
     windDir: {
@@ -221,14 +297,16 @@ export function sea(scene, renderer, software, skyState, windDirection) {
     size: { value: new T.Vector2() },
   }
   const mesh = new T.Mesh(
-    new T.PlaneGeometry(900, 900),
+    surfaceGrid(eco),
     new T.ShaderMaterial({
       uniforms: seaU,
-      vertexShader,
+      defines: eco ? { ECONOMY: 1 } : {},
+      vertexShader: surfaceVertex,
       fragmentShader: waterShader,
     }),
   )
-  mesh.rotation.x = -Math.PI / 2
+  goal.traverse((obj) => floatOverlay(obj, seaU.swell))
+  floatOverlay(scene.getObjectByName('buoys'), seaU.swell)
   scene.add(mesh)
   function reflect(camera, state, hide, update) {
     const s = state.sim
@@ -237,6 +315,15 @@ export function sea(scene, renderer, software, skyState, windDirection) {
     seaU.drift.value += dt * (0.26 + Math.min(18, s.wSpdNow) * 0.034)
     seaU.time.value = state.time
     seaU.wind.value = s.wSpdNow
+    for (let i = 0; i < 3; i++) {
+      const w = s.motion.waves[i]
+      seaU.swell.value[i].set(
+        w.x,
+        w.y,
+        w.amplitude,
+        w.offset - w.frequency * s.motion.clock,
+      )
+    }
     seaU.speed.value = s.waterU ?? s.u
     seaU.boat.value.set(s.x, s.y, state.angle)
     seaU.thrust.value.set(
@@ -250,7 +337,7 @@ export function sea(scene, renderer, software, skyState, windDirection) {
     const q = state.quay
     seaU.berth.value.set(q.x + q.w / 2, q.y + q.h / 2, q.w / 2, q.h / 2)
     seaU.size.value.set(s.hull.B, s.hull.L)
-    if (!update) return
+    if (!target || !update) return
     cam.copy(camera)
     camera.getWorldDirection(v)
     v.y *= -1
@@ -273,7 +360,7 @@ export function sea(scene, renderer, software, skyState, windDirection) {
   }
   reflect.dispose = () => {
     dimples.dispose()
-    target.dispose()
+    target?.dispose()
   }
   return reflect
 }

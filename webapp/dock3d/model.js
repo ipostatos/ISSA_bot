@@ -227,14 +227,6 @@ export function yacht(detail = true, stripe = trim) {
           )
       prev = { x, z }
     }
-    for (const z of [-2.4, 0.15, 2.65, 4.6]) {
-      const x = (beam(z) + 0.1) * s
-      m.rod(white, [x - s * 0.18, 1.84, z], [x, 1.02, z], 0.012)
-      b.cyl(white, x, 0.69, z, 0.128, 0.128, 0.62)
-      for (const h of [0.38, 1]) b.ball(white, x, h, z, 0.129, 0.124, 0.129)
-      b.cyl(stripe, x, 1.08, z, 0.06, 0.092, 0.09)
-      b.cyl(stripe, x, 0.303, z, 0.092, 0.06, 0.09)
-    }
     for (const z of [-4, 0, 4]) {
       const x = (beam(z) - 0.19) * s
       m.box(steel, x, 1.208, z, 0.067, 0.08, 0.19)
@@ -366,30 +358,6 @@ export function yacht(detail = true, stripe = trim) {
   for (const z of [0.05, 1.2, 2.35, 3.02])
     b.round(0x0d5255, 0, 3.44, z, 0.39, 0.472, 0.06, 0.025)
   m.rod(steel, [0.89, 1.39, 5.48], [0.89, 2.63, 5.8], 0.026)
-  for (let i = 0; i < 10; i++) {
-    function flag(j, h) {
-      return [
-        0.89 - j * 0.076,
-        2.61 - h - j * 0.015,
-        5.8 + 0.067 * Math.sin(j * 0.73) - h * 0.23,
-      ]
-    }
-    b.face(
-      0xe53726,
-      flag(i, 0),
-      flag(i + 1, 0),
-      flag(i + 1, 0.446),
-      flag(i, 0.446),
-    )
-    if (i < 4)
-      b.face(
-        0xfffaf0,
-        flag(i, 0.045),
-        flag(i + 1, 0.045),
-        flag(i + 1, 0.2),
-        flag(i, 0.2),
-      )
-  }
   group.add(b.build(), m.build({ specular: 0x999999, shininess: 45 }))
   if (detail) {
     const canvas = document.createElement('canvas')
@@ -598,23 +566,6 @@ function launch(hull, colour) {
       [s * (twin ? rail - 0.56 : 0.12), deck + 0.58, z(-0.482)],
       0.021,
     )
-    for (const f of [0, 0.225]) {
-      b.rod(
-        white,
-        [s * rail, deck + 0.58, z(f)],
-        [s * (rail + 0.215), deck - 0.04, z(f)],
-      )
-      b.round(
-        white,
-        s * (rail + 0.215),
-        deck - 0.31,
-        z(f),
-        0.21,
-        0.68,
-        0.21,
-        0.103,
-      )
-    }
   }
   if (twin) {
     b.round(white, 0, 1.08, 0.72, B - 1, 0.46, L * 0.71, 0.11)
@@ -656,6 +607,88 @@ function launch(hull, colour) {
   return b.build()
 }
 
+// The stern pennant streams with apparent wind, including the motion
+// of the stern when the yacht pivots. A slack pennant hangs by its hoist.
+function pennant(boat, hull) {
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(1, 1, 12, 1),
+    new T.MeshBasicMaterial({ color: 0xe53726, side: T.DoubleSide }),
+  )
+  const positions = mesh.geometry.attributes.position
+  positions.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled = false
+  mesh.position.set((0.89 * hull.B) / 3.74, 2.61, (5.8 * hull.L) / 11.9)
+  boat.add(mesh)
+  return (s) => {
+    const wind = s.wSpdNow * 0.5144
+    const a = ((s.wDirNow + 90) * Math.PI) / 180 - s.psi
+    const x = wind * Math.sin(a) - s.v + s.r * mesh.position.z
+    const z = -wind * Math.cos(a) + s.u - s.r * mesh.position.x
+    const speed = Math.hypot(x, z)
+    const stretch = speed / Math.hypot(speed, 1.3)
+    const drop = Math.sqrt(1 - stretch * stretch)
+    const dx = x / (speed || 1),
+      dz = z / (speed || 1)
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12
+      const billow =
+        stretch *
+        0.065 *
+        t *
+        Math.sin(10 * t - s.motion.clock * (3 + Math.min(12, speed)))
+      for (let j = 0; j < 2; j++) {
+        positions.setXYZ(
+          i + j * 13,
+          t * 0.76 * stretch * dx + dz * billow,
+          -j * 0.44 - t * 0.76 * drop,
+          t * 0.76 * stretch * dz - dx * billow - j * 0.11,
+        )
+      }
+    }
+    positions.needsUpdate = true
+  }
+}
+
+// One instanced draw even with all eight fenders deployed. Local x is
+// starboard, local -z is forward. As the casing flattens it bulges along z.
+function rigFenders(boat, hull) {
+  const b = new Batch()
+  const top = hull.twin ? 1.89 : hull.vector ? 1.56 : 1.84
+  const dark = 0x153753
+  b.cyl(white, 0, 0, 0, 1, 1, 0.5)
+  for (const sign of [-1, 1]) {
+    b.ball(white, 0, sign * 0.25, 0, 1, 0.12, 1)
+    b.cyl(dark, 0, sign * 0.337, 0, 0.68, 0.68, 0.052)
+    b.ball(dark, 0, sign * 0.37, 0, 0.41, 0.06, 0.41)
+  }
+  b.rod(0xe9dec6, [0, 0.39, 0], [-1.6, top - 0.65, 0], 0.026)
+  const part = b.build()
+  const rack = new T.InstancedMesh(part.geometry, part.material, 8)
+  rack.frustumCulled = false
+  rack.receiveShadow = true
+  rack.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  boat.add(rack)
+  const item = new T.Object3D()
+  return (list) => {
+    rack.count = list.length
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i],
+        side = Math.sign(f.v)
+      const squeeze = Math.min(0.76, f.compression)
+      item.position.set(f.v - side * f.radius * squeeze, 0.65, -f.u)
+      item.scale.set(
+        f.radius * (1 - squeeze),
+        1,
+        f.radius * (1 + 0.38 * squeeze),
+      )
+      item.rotation.y = side < 0 ? Math.PI : 0
+      item.updateMatrix()
+      rack.setMatrixAt(i, item.matrix)
+    }
+    rack.instanceMatrix.needsUpdate = true
+  }
+}
+
 export function vessel(hull, colour) {
   const boat = new T.Group()
   if (hull.vector || hull.twin) boat.add(launch(hull, colour))
@@ -673,5 +706,11 @@ export function vessel(hull, colour) {
   boat.traverse((part) => {
     if (part.name === 'wheel') wheels.push(part)
   })
-  return { boat, crew, wheels }
+  return {
+    boat,
+    crew,
+    wheels,
+    updateFenders: rigFenders(boat, hull),
+    updateFlag: hull.twin || hull.vector ? null : pennant(boat, hull),
+  }
 }

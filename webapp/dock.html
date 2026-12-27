@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="theme.css?v=3">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="nav.js?v=3"></script>
-<script src="i18n.dict.js?v=6"></script>
+<script src="i18n.dict.js?v=7"></script>
 <script src="i18n.js?v=3"></script>
 <script src="icons.js?v=3"></script>
 <style>
@@ -63,6 +63,16 @@
   @media(max-width:359px){
     #windDirs,#curDirs{grid-template-columns:repeat(4,minmax(0,1fr))}
   }
+  #spatialSetup{margin-top:16px;padding:12px 14px 14px;background:var(--card);border-radius:13px;border:1px solid var(--border)}
+  #spatialSetup .section-t:first-child{margin-top:0}
+  #spatialSetup .envrow label{flex-basis:76px}
+  #spatialSetup .envrow input{margin:0;min-height:32px}
+  #spatialSetup .dirs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #spatialSetup .dir{min-height:38px;background:var(--bg);padding:6px}
+  #spatialSetup .dir.on{background:var(--accent);color:var(--accent-text)}
+  #spatialSetup select,#fenderPause select{flex:1;min-width:0;height:36px;font:inherit;font-size:13px;padding:0 6px;
+    background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:9px}
+  #spatialSetup small{display:block;color:var(--hint);line-height:1.35;font-size:12px;margin-top:8px}
   .dir.on{border-color:var(--accent); color:var(--accent); font-weight:700}
   .btn{width:100%; padding:14px; border:none; border-radius:13px; background:var(--accent);
     color:var(--accent-text); font-weight:700; font-size:16px; cursor:pointer; margin-top:16px}
@@ -199,7 +209,13 @@
   .tbtn:disabled{opacity:.55}
   #pauseLayer{position:absolute;inset:0;background:#061b2b70;backdrop-filter:blur(3px);
     display:grid;place-items:center}
-  #pauseLayer .card{width:min(86%,310px);text-align:center}
+  #pauseLayer .card{width:min(86%,310px);text-align:center;background:var(--card);border-radius:16px;
+    padding:16px;box-shadow:var(--shadow);border:1px solid var(--border)}
+  #fenderPause small{display:block;color:var(--hint);line-height:1.3;margin-top:5px}
+  #fenderPause small[hidden]{display:none}
+  #fenderPause label{flex:0 0 auto}
+  #fenderPause .envrow{justify-content:space-between}
+  #approach #gap.loaded{color:#ffce7b}
   #pauseLayer .btn{margin-top:10px}
   #pauseLayer .ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
   .chip2 svg{vertical-align:middle}
@@ -347,6 +363,37 @@
     </div>
     <div class="dirs" id="curDirs"></div>
 
+    <div id="spatialSetup" hidden>
+      <div class="section-t" data-i18n="dockSeaState"></div>
+      <div class="envrow">
+        <label for="gustPct" data-i18n="dockGusts"></label>
+        <input type="range" id="gustPct" min="0" max="50" step="5">
+        <output for="gustPct" id="gustValue" class="val"></output>
+      </div>
+      <div class="envrow">
+        <label for="waveHeight" data-i18n="dockWave"></label>
+        <input type="range" id="waveHeight" min="-5" max="60" step="5">
+        <output for="waveHeight" id="waveValue" class="val"></output>
+      </div>
+      <div class="envrow">
+        <label for="waveDir" data-i18n="dockWaveFrom"></label>
+        <select id="waveDir"><option value="wind" data-i18n="dockWithWind"></option></select>
+      </div>
+      <div class="section-t" id="fenderTitle" data-i18n="dockFenders"></div>
+      <div class="dirs" id="fenderChips" role="group" aria-labelledby="fenderTitle">
+        <button class="dir" data-fenders="port" data-i18n="dockPortSide"></button>
+        <button class="dir" data-fenders="starboard" data-i18n="dockStbdSide"></button>
+        <button class="dir" data-fenders="both" data-i18n="dockBoth"></button>
+        <button class="dir" data-fenders="none" data-i18n="dockStowed"></button>
+      </div>
+      <small data-i18n="dockFenderTip"></small>
+      <div class="section-t" id="graphicsTitle" data-i18n="dockGraphics"></div>
+      <div class="dirs" id="graphicsChips" role="group" aria-labelledby="graphicsTitle">
+        <button class="dir" data-graphics="auto" data-i18n="dockAuto"></button>
+        <button class="dir" data-graphics="eco" data-i18n="dockEco"></button>
+      </div>
+    </div>
+
     <button class="btn" id="startBtn" data-i18n="dockStart"></button>
 
     <div class="tips">
@@ -426,6 +473,13 @@
       <div id="pauseLayer" class="hidden">
         <div class="card">
           <strong data-i18n="dockPause"></strong>
+          <div id="fenderPause" hidden>
+            <div class="envrow">
+              <label for="fenderSide" data-i18n="dockFenders"></label>
+              <select id="fenderSide"></select>
+            </div>
+            <small id="fenderBlocked" data-i18n="dockFenderBlocked" hidden></small>
+          </div>
           <button class="btn" id="resumeBtn" data-i18n="dockResume"></button>
           <button class="btn ghost" id="pauseSetup" data-i18n="dockToSetup"></button>
         </div>
@@ -531,7 +585,7 @@ function buildScenario(kind, hull){
 }
 
 /* ── состояние ── */
-var cfg = { mode:"2d", hull:"sail", scen:"alongside", windKn:8, windDir:0, curKn:0, curDir:0, wx:"clear", tod:"day" };
+var cfg = { gustPct:30, waveHeight:-0.05, waveDir:"wind", fenders:"both", graphics:"auto", mode:"2d", hull:"sail", scen:"alongside", windKn:8, windDir:0, curKn:0, curDir:0, wx:"clear", tod:"day" };
 try { var saved = JSON.parse(localStorage.getItem("issa_dock_cfg")||"{}");
       for (var k in saved) if (k in cfg) cfg[k]=saved[k]; } catch(e){}
 
@@ -568,11 +622,17 @@ function step(S, dt){
   for (var i=0;i<2;i++) S.thr[i] += clamp(S.thrT[i]-S.thr[i], -2.6*dt, 2.6*dt);
   S.rud += clamp(S.rudT-S.rud, -70*DEG*dt, 70*DEG*dt);
 
-  // ветер: порывы по силе + медленное блуждание направления (±8°); в дождь порывистее
+  // В 3D доля быстрых порывов растёт в дождь. Для исходного 2D оставляем
+  // прежние амплитуды медленной и быстрой составляющих.
   S.gust += dt;
-  var gA = cfg.wx==="rain" ? 0.34 : 0.22;
-  var wSpd = S.windKn*KN * (1 + gA*Math.sin(S.gust*0.33) + 0.08*Math.sin(S.gust*1.7));
-  var wDir = S.windDir + 8*Math.sin(S.gust*0.11) + 3*Math.sin(S.gust*0.47);
+  var slowAmp=cfg.wx==="rain"?0.34:0.22, fastAmp=0.08, dirScale=1;
+  if (S.motion){
+    fastAmp=S.motion.gust*(cfg.wx==="rain"?0.35:0.22);
+    slowAmp=S.motion.gust-fastAmp;
+    dirScale=S.motion.gust/0.30;
+  }
+  var wSpd=S.windKn*KN*(1+slowAmp*Math.sin(S.gust*0.33)+fastAmp*Math.sin(S.gust*1.7));
+  var wDir=S.windDir+dirScale*(8*Math.sin(S.gust*0.11)+3*Math.sin(S.gust*0.47));
   var wind = blowVec(wDir, Math.max(0,wSpd));
   S.wDirNow = wDir; S.wSpdNow = wSpd/KN;
   var cur  = blowVec(S.curDir, S.curKn*KN);
@@ -626,10 +686,12 @@ function step(S, dt){
   var awx = wind.x - (S.u*cos - S.v*sin), awy = wind.y - (S.u*sin + S.v*cos);
   var abx =  awx*cos + awy*sin, aby = -awx*sin + awy*cos;
   var aw = Math.hypot(abx,aby);
+  var windForce=0;
   if (aw>0.01){
     var q = 0.613*aw*h.windA;
     Fx += q*0.35*abx; Fy += q*aby;
-    N  += h.windOff * q*aby;
+    windForce = q*aby;
+    N  += h.windOff * windForce;
   }
 
   // гидродинамическое сопротивление (относительно воды).
@@ -643,6 +705,11 @@ function step(S, dt){
   });
   N  += -(h.dragR[0]*S.r + h.dragR[1]*S.r*Math.abs(S.r));
 
+  if (S.motion){
+    var motion=S.motion;
+    motion.advance(S,dt,windForce);
+    Fx+=motion.fx; Fy+=motion.fy; N+=motion.moment;
+  }
   if (S.lines.some(Boolean)){
     var load=dockView.loads(S);
     Fx+=load.fx; Fy+=load.fy; N+=load.moment;
@@ -1034,6 +1101,10 @@ function draw(S){
   // лодка игрока
   ctx.save(); ctx.translate(S.x,S.y); ctx.rotate(S.psi);
   drawPlayerBoat(ctx, S);
+  if(S.motion) S.motion.fenders.forEach(function(f){
+    ctx.fillStyle=f.compression>0.4?"#ffa442":"#f8faff";
+    ctx.beginPath(); ctx.arc(f.u,f.v,f.radius,0,Math.PI*2); ctx.fill();
+  });
   ctx.restore();
 
   ctx.restore();
@@ -1119,7 +1190,7 @@ function drawPlayerBoat(ctx,S){
     ctx.strokeStyle="rgba(80,110,140,.5)"; ctx.lineWidth=0.07;
     tracePoly(ctx, hullPoly({L:h.L*0.93, B:h.B*0.86})); ctx.stroke();
     ctx.fillStyle="#f3ead6"; ctx.strokeStyle="rgba(90,80,60,.5)"; ctx.lineWidth=0.05;
-    [-0.28,0.02,0.32].forEach(function(fx){
+    if (!S.motion) [-0.28,0.02,0.32].forEach(function(fx){
       [-1,1].forEach(function(sgn){
         ctx.beginPath(); ctx.arc(h.L*fx, sgn*(B*0.97), 0.17,0,7); ctx.fill(); ctx.stroke();
       });
@@ -1209,9 +1280,10 @@ mkDirs(document.getElementById("curDirs"), cfg.curDir, function(d){ cfg.curDir=d
 function wireChips(boxId, attr, key){
   var box=document.getElementById(boxId);
   box.querySelectorAll(".dir").forEach(function(b){
-    if (b.dataset[attr]===cfg[key]) b.classList.add("on");
+    b.classList.toggle("on",b.dataset[attr]===cfg[key]);
+    b.setAttribute("aria-pressed",b.dataset[attr]===cfg[key]);
     b.onclick=function(){
-      box.querySelectorAll(".dir").forEach(function(x){x.classList.remove("on");});
+      box.querySelectorAll(".dir").forEach(function(x){x.classList.remove("on");x.setAttribute("aria-pressed",x===b);});
       b.classList.add("on"); cfg[key]=b.dataset[attr]; saveCfg();
     };
   });
@@ -1470,6 +1542,6 @@ if (window.Icons) Icons.hydrate();
 document.getElementById("game").addEventListener("touchmove",
   function(e){ e.preventDefault(); }, {passive:false});
 </script>
-<script src="dock3d/ui.js?v=4"></script>
+<script src="dock3d/ui.js?v=5"></script>
 </body>
 </html>

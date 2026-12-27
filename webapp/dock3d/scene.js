@@ -1,8 +1,9 @@
 import { attachment, force } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
-import { vessel } from './model.js'
-import { harbor } from './harbor.js'
-import { sea, atmosphere } from './sea.js'
+import { vessel } from './model.js?v=2'
+import { harbor } from './harbor.js?v=2'
+import { sea, atmosphere } from './sea.js?v=2'
+import { conditions, sampleWaves } from './dynamics.js'
 
 const { clamp } = T.MathUtils
 const up = new T.Vector3(0, 1, 0)
@@ -12,7 +13,7 @@ function target(zone, poly, accent) {
   if (!zone) return group
   const { x, y, w, h, ghost } = zone
   const fill = new T.Mesh(
-    new T.PlaneGeometry(w, h),
+    new T.PlaneGeometry(w, h, Math.ceil(w * 2), Math.ceil(h * 2)),
     new T.MeshBasicMaterial({
       color: accent,
       transparent: true,
@@ -24,9 +25,20 @@ function target(zone, poly, accent) {
   fill.position.set(x + w / 2, 0.045, y + h / 2)
   group.add(fill)
   function outline(points) {
-    const vertices = points
-      .concat([points[0]])
-      .map(([x, y]) => new T.Vector3(x, 0.074, y))
+    const vertices = []
+    points.forEach(([x, y], i) => {
+      const [a, b] = points[(i + 1) % points.length]
+      const count = Math.ceil(Math.hypot(a - x, b - y) * 2)
+      for (let j = 0; j < count; j++)
+        vertices.push(
+          new T.Vector3(
+            x + ((a - x) * j) / count,
+            0.074,
+            y + ((b - y) * j) / count,
+          ),
+        )
+    })
+    vertices.push(vertices[0])
     const line = new T.Line(
       new T.BufferGeometry().setFromPoints(vertices),
       new T.LineDashedMaterial({
@@ -138,9 +150,10 @@ export function resolutionScale() {
 }
 
 export function createView(canvas, marker, sim, cfg, poly) {
+  const eco = cfg.graphics === 'eco'
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !eco,
     alpha: false,
   })
   const gl = renderer.getContext(),
@@ -161,7 +174,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     : new T.FogExp2(sky.horizon, cfg.wx === 'rain' ? 0.009 : 0.0055)
   const sun = new T.DirectionalLight(sky.key, sky.intensity)
   const sunOffset = sky.light.clone().multiplyScalar(44)
-  renderer.shadowMap.enabled = !fog
+  renderer.shadowMap.enabled = !fog && !eco
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   sun.castShadow = true
@@ -185,9 +198,11 @@ export function createView(canvas, marker, sim, cfg, poly) {
     sun,
     sun.target,
   )
-  const world = harbor(sc, night || dusk)
+  const world = harbor(sc, night || dusk, eco)
+  const neighbours = world.children.filter((obj) => obj.userData.mooring)
+  const pose = {}
   const css = getComputedStyle(document.documentElement)
-  const { boat, crew, wheels } = vessel(
+  const { boat, crew, wheels, updateFenders, updateFlag } = vessel(
     hull,
     new T.Color(css.getPropertyValue('--accent').trim()).getHex(),
   )
@@ -197,7 +212,6 @@ export function createView(canvas, marker, sim, cfg, poly) {
       : null
   const goal = target(sc.zone, poly, css.getPropertyValue('--ok').trim())
   scene.add(world, boat, goal)
-  const reflect = sea(scene, renderer, soft, sky, (cfg.windDir * Math.PI) / 180)
   // Reuse a subdivided cylinder for each line. Bend it in world gravity
   // when eased, and pull it straight under load without allocating new meshes.
   const tube = new T.CylinderGeometry(0.036, 0.036, 1, 6, 8, true)
@@ -223,6 +237,15 @@ export function createView(canvas, marker, sim, cfg, poly) {
   radius.rotation.x = -Math.PI / 2
   radius.computeLineDistances()
   goal.add(radius)
+  const reflect = sea(
+    scene,
+    renderer,
+    soft,
+    sky,
+    (cfg.windDir * Math.PI) / 180,
+    eco,
+    goal,
+  )
   const focus = sc.zone?.ghost || {
     x: quay.x + quay.w / 2,
     y: quay.y + quay.h / 2,
@@ -290,9 +313,11 @@ export function createView(canvas, marker, sim, cfg, poly) {
     const ratio =
       scale *
       Math.min(
-        soft ? 1 : 1.6,
+        soft || eco ? 1 : 1.6,
         devicePixelRatio,
-        Math.sqrt((soft && s.started ? 310000 : 1600000) / (w * h)),
+        Math.sqrt(
+          (soft && s.started ? 310000 : eco ? 520000 : 1600000) / (w * h),
+        ),
       )
     if (
       canvas.width !== Math.floor(w * ratio) ||
@@ -307,6 +332,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     idleTime += dt
     if (!dirty && s.done && finished) return
     if (!dirty && !s.started && (soft || idleTime < 1 / 24)) return
+    const idleTimeBeforeRender = idleTime
     idleTime = 0
     finished = s.done
     frames++
@@ -314,19 +340,20 @@ export function createView(canvas, marker, sim, cfg, poly) {
     const aft = mode === 3
     const onboard = mode === 2 || aft
     crew.visible = !onboard
-    const swell = clamp(0.35 + s.wSpdNow * 0.065, 0.35, 1.6)
-    const phase = elapsed * 1.55 + s.x * 0.06 + s.y * 0.04
-    boat.position.set(
-      s.x,
-      swell * (Math.sin(phase) * 0.035 + Math.sin(phase * 1.72) * 0.011),
-      s.y,
-    )
-    boat.rotation.set(
-      Math.cos(phase) * 0.006 * swell,
-      -heading,
-      Math.cos(phase * 0.84) * 0.012 * swell - s.r * 0.085,
-      'YXZ',
-    )
+    const m = s.motion
+    if (!s.started) {
+      m.clock += idleTimeBeforeRender
+      sampleWaves(m, s)
+    }
+    for (const guest of neighbours) {
+      sampleWaves(m, guest.userData.mooring, pose)
+      guest.position.y = pose.heave
+      guest.rotation.set(pose.pitch, guest.rotation.y, pose.roll, 'YXZ')
+    }
+    boat.position.set(s.x, m.heave, s.y)
+    boat.rotation.set(m.pitch, -heading, m.roll + m.heel - s.r * 0.085, 'YXZ')
+    updateFenders(m.fenders)
+    updateFlag?.(s)
     wheels.forEach((w) => (w.rotation.z = -s.rud * 7))
     cables.forEach((cable, i) => {
       const line = s.lines[i]
@@ -344,7 +371,10 @@ export function createView(canvas, marker, sim, cfg, poly) {
       cable.material.color.setHex(
         force(s, line).tension >= 50 ? 0xffa442 : 0xffe6a5,
       )
-      cable.position.set(a.x, (hull.twin ? 1.35 : 1.12) + boat.position.y, a.y)
+      cable.position
+        .set(line.v, hull.twin ? 1.35 : 1.12, -line.u)
+        .applyQuaternion(boat.quaternion)
+        .add(boat.position)
       p.set(line.x, anchor ? -0.02 : 1, line.y).sub(cable.position)
       // Only show the emerging part of the rode above the water.
       if (anchor) {
@@ -400,12 +430,18 @@ export function createView(canvas, marker, sim, cfg, poly) {
           hull.twin ? 3.29 : hull.vector ? 2.54 : 2.8,
           crew.position.z + (aft ? 0.2 : 0),
         )
-        .applyAxisAngle(up, -heading)
+        .applyQuaternion(boat.quaternion)
         .add(boat.position)
       camera.rotation.set(
-        clamp((aft ? -0.48 : -0.19) - tilt, -1.54, 0.19),
+        clamp(
+          (aft ? -0.48 : -0.19) -
+            tilt +
+            0.48 * boat.rotation.x * Math.cos(orbit + heading),
+          -1.54,
+          0.19,
+        ),
         orbit,
-        0,
+        0.5 * boat.rotation.z * Math.cos(orbit + heading),
         'YXZ',
       )
     } else {
@@ -450,12 +486,12 @@ export function createView(canvas, marker, sim, cfg, poly) {
       if (marker.textContent !== label) marker.textContent = label
     }
     renderer.shadowMap.needsUpdate =
-      dirty || frames % (soft ? 8 : scale < 1 ? 4 : 2) === 0
+      dirty || frames % (soft || scale < 0.8 ? 8 : scale < 1 ? 4 : 2) === 0
     reflect(
       camera,
       { time: elapsed, sim: s, angle: heading, quay },
       goal,
-      dirty || frames % (soft ? 5 : scale < 1 ? 3 : 2) === 0,
+      dirty || frames % (soft || scale < 0.8 ? 5 : scale < 1 ? 3 : 2) === 0,
     )
     renderer.render(scene, camera)
     dirty = false
@@ -468,6 +504,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
       canvas.onwheel =
         null
     scene.traverse((obj) => {
+      if (obj.isInstancedMesh) obj.dispose()
       obj.geometry?.dispose()
       obj.material?.map?.dispose()
       obj.material?.dispose()
@@ -482,6 +519,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
   }
   return {
     render,
+    conditions,
     dispose,
     setCamera,
     cancelGesture: () => fingers.clear(),

@@ -28,6 +28,7 @@ var dockView = (function () {
 
   function select(mode) {
     cfg.mode = mode === '3d' ? '3d' : '2d'
+    el('spatialSetup').hidden = cfg.mode !== '3d'
     el('viewTips').hidden = cfg.mode !== '3d'
     modes.forEach((b) => {
       const selected = b.dataset.mode === cfg.mode
@@ -35,6 +36,39 @@ var dockView = (function () {
       b.setAttribute('aria-pressed', selected)
     })
   }
+  wireChips('fenderChips', 'fenders', 'fenders')
+  wireChips('graphicsChips', 'graphics', 'graphics')
+  const wave = el('waveHeight'),
+    gust = el('gustPct'),
+    from = el('waveDir')
+  for (const [name, degrees] of DIRS)
+    from.add(new Option(name, String(degrees)))
+  from.value = String(cfg.waveDir)
+  wave.value = Math.round(cfg.waveHeight * 100)
+  gust.value = cfg.gustPct
+  function readConditions() {
+    cfg.waveDir = from.value === 'wind' ? 'wind' : Number(from.value)
+    cfg.waveHeight = Number(wave.value) / 100
+    cfg.gustPct = Number(gust.value)
+    const value = cfg.waveHeight.toFixed(2)
+    const label =
+      cfg.waveHeight < 0
+        ? T('dockAuto')
+        : (I18N.lang === 'en' ? value : value.replace('.', ',')) +
+          ' ' +
+          T('dockMeter')
+    el('waveValue').textContent = label
+    wave.setAttribute('aria-valuetext', label)
+    el('gustValue').textContent = '±' + cfg.gustPct + '%'
+  }
+  readConditions()
+  wave.oninput =
+    gust.oninput =
+    from.onchange =
+      () => {
+        readConditions()
+        saveCfg()
+      }
   select(cfg.mode)
   modes.forEach(
     (b) =>
@@ -117,7 +151,7 @@ var dockView = (function () {
       notice('dockLoading', 0)
       try {
         const [scene, ropes] = await Promise.all([
-          import('./scene.js?v=3'),
+          import('./scene.js?v=4'),
           import('./lines.js'),
         ])
         if (token !== request) return
@@ -129,6 +163,7 @@ var dockView = (function () {
         return
       }
     }
+    if (on) sim.motion ??= view.conditions(sim, cfg)
     spatial = on
     loading = false
     lastTs = 0
@@ -286,7 +321,28 @@ var dockView = (function () {
   el('anchorBtn').onclick = () => toggle(true)
   el('linesBtn').onclick = () => toggle(false)
 
+  const sidePicker = el('fenderSide')
+  const sideChoices = document.querySelectorAll('[data-fenders]')
+  for (const button of sideChoices) {
+    sidePicker.add(new Option(T(button.dataset.i18n), button.dataset.fenders))
+  }
+  sidePicker.onchange = () => {
+    if (!paused || !spatial || !sim?.motion) return
+    const ok = sim.motion.refit(sim, sidePicker.value)
+    el('fenderBlocked').hidden = ok
+    if (!ok) {
+      sidePicker.value = cfg.fenders
+      return
+    }
+    for (const button of sideChoices) {
+      if (button.dataset.fenders === sidePicker.value) button.click()
+    }
+    view.invalidate()
+  }
   function pause(on) {
+    el('fenderPause').hidden = !spatial
+    el('fenderBlocked').hidden = true
+    sidePicker.value = cfg.fenders
     view?.cancelGesture()
     paused = on
     cancelHelmGestures()
@@ -310,6 +366,7 @@ var dockView = (function () {
     closeRig()
     controls()
     view?.setCamera(0)
+    if (view && spatial) sim.motion = view.conditions(sim, cfg)
     camera = 0
     pause(false)
   }
@@ -333,17 +390,23 @@ var dockView = (function () {
     const panel = el('approach')
     const goal = s.sc.zone?.ghost
     const a = s.approach
+    const squeeze = Math.round(s.motion.compression * 100)
     const hidden =
-      !a ||
-      !Number.isFinite(a.gap) ||
       s.done ||
-      !goal ||
-      Math.hypot(s.x - goal.x, s.y - goal.y) > 1.5 * s.hull.L
+      (!squeeze &&
+        (!a ||
+          !Number.isFinite(a.gap) ||
+          !goal ||
+          Math.hypot(s.x - goal.x, s.y - goal.y) > 1.5 * s.hull.L))
     if (panel.hidden !== hidden) panel.hidden = hidden
     if (hidden) return
-    const gap = T('dockQuay') + ' ' + a.gap.toFixed(1) + ' ' + T('dockMeter')
+    el('gap').classList.toggle('loaded', squeeze >= 50)
+    const gap = squeeze
+      ? T('dockCompression') + ' ' + squeeze + '%'
+      : T('dockQuay') + ' ' + a.gap.toFixed(1) + ' ' + T('dockMeter')
     let hint
-    if (!a.headOk)
+    if (!goal || !a) hint = T('dockFenders')
+    else if (!a.headOk)
       hint = T('dockDeviation') + ' ' + Math.round(a.error / DEG) + '°'
     else if (!a.inside) hint = T('dockAlign')
     else if (!a.reachOk) hint = T('dockCloser')

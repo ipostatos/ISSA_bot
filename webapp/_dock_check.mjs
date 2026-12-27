@@ -14,6 +14,7 @@ import {
   toggleOne,
 } from './dock3d/lines.js'
 import { lightSectors, resolutionScale } from './dock3d/scene.js'
+import { conditions, sampleWaves } from './dock3d/dynamics.js'
 import { Batch } from './dock3d/model.js'
 import { atmosphere } from './dock3d/sea.js'
 
@@ -99,6 +100,7 @@ function maneuver(scenario, route) {
   cfg.hull = 'cat'
   cfg.scen = scenario
   const boat = newSim()
+  boat.motion = conditions(boat, cfg)
   boat.started = true
   const before = results
   function engines(ticks, port, starboard = port, thruster = 0) {
@@ -258,6 +260,97 @@ for (cfg.hull of ['sail', 'cat', 'pow']) {
 }
 console.log(
   'dock OK: кнехты, работа с одним концом и нагрузка на якорь при ветре 14 узлов.',
+)
+
+// Approaching the quay broadside. Only the side actually touching it
+// should cushion the impact. A fast collision still reaches the hull.
+cfg.scen = 'alongside'
+function sideContact(fenders, v, reversed = false) {
+  const s = newSim()
+  Object.assign(s, {
+    x: 22,
+    y: 58 - s.hull.B / 2 - 0.38,
+    psi: reversed ? Math.PI : 0,
+    v: reversed ? -v : v,
+    started: true,
+  })
+  s.motion = conditions(s, { fenders })
+  let peak = 0
+  for (let i = 0; i < 220 && !s.done; i++) {
+    step(s, 1 / 60)
+    peak = Math.max(peak, s.motion.compression)
+  }
+  return { hits: s.hits, damage: s.damage, peak }
+}
+for (cfg.hull of ['sail', 'cat', 'pow']) {
+  const rig = newSim()
+  rig.motion = conditions(rig, { fenders: 'none' })
+  assert.ok(rig.motion.refit(rig, 'port'))
+  assert.ok(rig.motion.fenders.every((f) => f.v < 0))
+  Object.assign(rig, { x: 22, y: 58 - rig.hull.B / 2 - 0.1, psi: 0 })
+  assert.equal(rig.motion.refit(rig, 'both'), false)
+  assert.equal(rig.motion.fenders.length, 4)
+  rig.psi = Math.PI
+  step(rig, 1 / 60)
+  assert.ok(rig.motion.compression > 0)
+  assert.equal(rig.motion.refit(rig, 'none'), false)
+  const protectedSide = sideContact('starboard', 0.25)
+  assert.ok(protectedSide.peak > 0 && protectedSide.peak < 1)
+  assert.equal(protectedSide.hits, 0)
+  assert.equal(sideContact('port', 0.25, true).hits, 0)
+  const bare = sideContact('none', 0.25)
+  assert.ok(bare.hits > 0 && bare.peak === 0)
+  assert.deepEqual(sideContact('port', 0.25), bare)
+  assert.deepEqual(sideContact('both', 0.25), protectedSide)
+  const hard = sideContact('both', 2.8)
+  assert.ok(hard.damage > 0 && hard.peak === 1)
+  assert.ok(hard.damage < sideContact('none', 2.8).damage)
+}
+console.log('dock OK: кранцы на выбранном борту, сжатие и предел защиты.')
+
+// The same spectrum drives the water shader and hull. Reversing the
+// wave direction reverses the initial slope at the origin.
+cfg.hull = 'sail'
+cfg.scen = 'free'
+const sampleBoat = newSim()
+Object.assign(sampleBoat, { x: 0, y: 0, psi: 0 })
+const seaFrom = (waveDir) =>
+  conditions(sampleBoat, { waveHeight: 0.6, waveDir })
+const west = seaFrom(270),
+  east = seaFrom(90)
+assert.ok(west.pitch > 0 && Math.abs(west.pitch + east.pitch) < 1e-10)
+assert.ok(Math.abs(west.pitch) > Math.abs(west.roll))
+assert.ok(Math.abs(seaFrom(0).roll) > Math.abs(seaFrom(0).pitch))
+assert.ok(
+  Math.abs(west.waves.reduce((n, w) => n + 2 * w.amplitude, 0) - 0.6) < 1e-10,
+)
+const level = west.heave
+west.clock += 0.4
+sampleWaves(west, sampleBoat)
+assert.notEqual(level, west.heave)
+const calm = conditions(sampleBoat, { waveHeight: 0 })
+assert.ok(calm.heave === 0 && calm.fy === 0 && calm.moment === 0)
+for (cfg.hull of ['sail', 'cat', 'pow']) {
+  const s = newSim()
+  Object.assign(s, { windKn: 15, windDir: 0, gust: 0, psi: 0 })
+  s.motion = conditions(s, { gustPct: 0, waveHeight: 0 })
+  step(s, 1 / 60)
+  assert.equal(s.wDirNow, 0)
+  assert.ok(Math.abs(s.wSpdNow - 15) < 1e-8 && s.motion.heel < 0 && s.v > 0)
+  s.motion = conditions(s, { waveHeight: 0.6, waveDir: 90, gustPct: 50 })
+  toggle(s, true)
+  for (let i = 0; i < 3600; i++) {
+    step(s, 1 / 60)
+    assert.ok(s.wSpdNow >= 7.5 && s.wSpdNow <= 22.5)
+    assert.ok(Math.abs(s.motion.heave) <= 0.3 && Math.abs(s.motion.roll) < 0.2)
+  }
+  assert.ok(
+    Number.isFinite(s.r) && Number.isFinite(s.u) && Number.isFinite(s.v),
+  )
+  assert.ok(s.lines[2] && s.hits === 0)
+}
+console.log(
+  'dock OK: направление волны, крен и 60 с на якоре при волне 0,60 м.',
 )
 
 // Адаптивное разрешение. Одиночная задержка не меняет масштаб, после
