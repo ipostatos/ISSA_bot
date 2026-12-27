@@ -269,7 +269,9 @@ export function createView(canvas, marker, sim, cfg, poly) {
     frames++
     elapsed += dt
     const heading = s.psi + Math.PI / 2
-    crew.visible = mode !== 2
+    const aft = mode === 3
+    const onboard = mode === 2 || aft
+    crew.visible = !onboard
     const swell = clamp(0.35 + s.wSpdNow * 0.065, 0.35, 1.6)
     const phase = elapsed * 1.55 + s.x * 0.06 + s.y * 0.04
     boat.position.set(
@@ -334,21 +336,36 @@ export function createView(canvas, marker, sim, cfg, poly) {
     }
     sun.position.set(s.x, 0, s.y).add(sunOffset)
     sun.target.position.set(s.x, 0, s.y)
-    const orbit = (mode === 0 ? approach : -heading) + pan
+    const orbit = (mode === 0 ? approach : -heading) + pan + (aft ? Math.PI : 0)
     // Cockpit view is inside the light sectors. Do not shine them at the helm.
-    lights?.(Math.PI - orbit - heading, s.lines, mode === 2)
-    camera.fov = mode === 2 ? clamp(76 * zoom, 45, 98) : portrait ? 55 : 49
+    lights?.(Math.PI - orbit - heading, s.lines, onboard)
+    camera.fov = onboard
+      ? clamp((aft ? 86 : 76) * zoom, 45, 102)
+      : portrait
+        ? 55
+        : 49
     camera.updateProjectionMatrix()
-    if (mode === 2) {
+    if (onboard) {
+      // Look over the port wheel on the yacht, clear of the flagstaff.
+      const offset = aft
+        ? hull.twin || hull.vector
+          ? 0
+          : -0.8
+        : crew.position.x
       camera.position
         .set(
-          crew.position.x,
+          offset,
           hull.twin ? 3.29 : hull.vector ? 2.54 : 2.8,
-          crew.position.z,
+          crew.position.z + (aft ? 0.2 : 0),
         )
         .applyAxisAngle(up, -heading)
         .add(boat.position)
-      camera.rotation.set(-0.19 - tilt, orbit, 0, 'YXZ')
+      camera.rotation.set(
+        clamp((aft ? -0.48 : -0.19) - tilt, -1.54, 0.19),
+        orbit,
+        0,
+        'YXZ',
+      )
     } else {
       const elevation = clamp((portrait ? 0.345 : 0.32) + tilt, 0.112, 1.54)
       const d =
@@ -369,8 +386,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     }
     if (fog) {
       // Moving the camera backwards should not move the fog onto our own deck.
-      scene.fog.near =
-        mode === 2 ? 3 : camera.position.distanceTo(boat.position)
+      scene.fog.near = onboard ? 3 : camera.position.distanceTo(boat.position)
       scene.fog.far = scene.fog.near + 27
     }
     camera.updateMatrixWorld()

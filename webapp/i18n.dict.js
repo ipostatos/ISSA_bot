@@ -594,6 +594,7 @@
     dockUnavailable: {"ru": "3D недоступен. Продолжаем в 2D.", "pl": "Tryb 3D niedostępny. Kontynuuj w 2D.", "ua": "3D недоступний. Продовжуємо у 2D.", "en": "3D unavailable. Continuing in 2D."},
     dockCamera: {"ru": "Сменить камеру", "pl": "Zmień kamerę", "ua": "Змінити камеру", "en": "Switch camera"},
     dockChase: {"ru": "С кормы", "pl": "Od rufy", "ua": "З корми", "en": "Chase"},
+    dockAftView: { ru: "Взгляд за корму", pl: "Widok za rufę", ua: "Погляд за корму", en: "Looking aft" },
     dockCockpit: {"ru": "Из кокпита", "pl": "Z kokpitu", "ua": "З кокпіта", "en": "Helm"},
     dockView: {"ru": "Общий вид", "pl": "Widok ogólny", "ua": "Загальний вигляд", "en": "Overview"},
     dockPause: {"ru": "Пауза", "pl": "Pauza", "ua": "Пауза", "en": "Pause"},

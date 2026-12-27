@@ -200,6 +200,9 @@
   .chip2 svg{vertical-align:middle}
   #game .tbtn,#game .chip2,#game #windHud{background-color:rgba(8,18,30,.82)}
   #cameraBtn{color:#fff}
+  #bowNeedle{fill:#9ddeff}
+  #courseChip.astern #sternArrow{display:block}
+  #sternArrow{display:none;fill:#ffcb75}
   @media(max-width:490px){
     #helmTools button{width:40px;padding:0;justify-content:center}
     #helmTools [data-i18n],.hud [data-i18n="dockSpeed"]{display:none}
@@ -363,7 +366,17 @@
       <div class="hud">
         <div class="chip2">⏱ <b id="hudTime">0:00</b></div>
         <div class="chip2"><span data-i18n="dockSpeed"></span> <b id="hudSpd">0.0</b> <span data-i18n="dockKn"></span></div>
-        <div class="chip2 hidden" id="courseChip"><span data-icon="compass"></span> <b id="course"></b></div>
+        <div class="chip2 hidden" id="courseChip">
+          <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" fill="none" stroke="#c5dcef" stroke-width="1.2"/>
+            <path id="northTick" d="M9 0h6l-3 5z" fill="#ff8077"/>
+            <g id="bowNeedle">
+              <path d="M12 5 16 16 12 14 8 16Z"/>
+              <path id="sternArrow" d="M8.5 17 12 15.5 15.5 17 12 20Z"/>
+            </g>
+          </svg>
+          <b id="course"></b>
+        </div>
       </div>
       <div id="windHud">
         <svg id="windArrow" viewBox="0 0 20 20"><path d="M10 2 L14 12 L10 9.5 L6 12 Z" fill="#7fd0ff"/></svg>

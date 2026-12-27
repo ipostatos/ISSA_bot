@@ -102,7 +102,7 @@ var dockView = (function () {
       notice('dockLoading', 0)
       try {
         const [scene, ropes] = await Promise.all([
-          import('./scene.js?v=2'),
+          import('./scene.js?v=3'),
           import('./lines.js'),
         ])
         if (token !== request) return
@@ -122,11 +122,13 @@ var dockView = (function () {
     else notice('dockPlan', 1000)
   }
   el('modeBtn').onclick = () => change(!spatial)
+  const cameras = ['dockView', 'dockChase', 'dockCockpit', 'dockAftView']
   el('cameraBtn').onclick = () => {
     if (!view) return
-    camera = (camera + 1) % 3
+    closeRig()
+    camera = (camera + 1) % cameras.length
     view.setCamera(camera)
-    notice(['dockView', 'dockChase', 'dockCockpit'][camera], 1200)
+    notice(cameras[camera], 1200)
   }
   // The first tap secures any reachable lines. Subsequent taps only open or
   // collapse the controls, so checking tension cannot accidentally cast off.
@@ -344,6 +346,16 @@ var dockView = (function () {
       renderRig()
       showApproach(s)
       const heading = ((Math.round(s.psi / DEG + 90) % 360) + 360) % 360
+      const bearing = view.bearing()
+      el('northTick').setAttribute(
+        'transform',
+        'rotate(' + -bearing + ' 12 12)',
+      )
+      el('bowNeedle').setAttribute(
+        'transform',
+        'rotate(' + (heading - bearing) + ' 12 12)',
+      )
+      el('courseChip').classList.toggle('astern', s.u < -0.05)
       el('course').textContent = String(heading).padStart(3, '0') + '°'
       // The 2D canvas doubles as the weather layer, never as the 3D surface.
       if (cfg.wx === 'rain') {
