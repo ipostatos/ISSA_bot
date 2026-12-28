@@ -1451,6 +1451,8 @@ function startGame(){
     if (TW.disableVerticalSwipes) TW.disableVerticalSwipes();
   }catch(e){}
   sim=newSim(); acc=0;
+  // Ширина панели зависит от класса twin, ручку руля ставим уже после него.
+  document.getElementById("wrap").classList.toggle("twin", sim.hull.twin);
   buildControls(); rudCtl.set(0); sim.started=false;
   dockView.begin();
   document.getElementById("overlay").classList.add("hidden");

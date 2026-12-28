@@ -371,7 +371,6 @@ var dockView = (function () {
     pause(false)
   }
   function begin() {
-    wrap.classList.toggle('twin', sim.hull.twin)
     reset()
     if (cfg.mode === '3d') change(true)
   }
