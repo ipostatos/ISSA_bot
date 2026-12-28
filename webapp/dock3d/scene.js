@@ -1,8 +1,9 @@
+import { finishes } from './finish.js?v=1'
 import { attachment, force } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
-import { vessel } from './model.js?v=3'
-import { harbor } from './harbor.js?v=3'
-import { sea, atmosphere } from './sea.js?v=3'
+import { vessel } from './model.js?v=4'
+import { harbor } from './harbor.js?v=4'
+import { sea, atmosphere } from './sea.js?v=4'
 import { conditions, sampleWaves } from './dynamics.js'
 
 const { clamp } = T.MathUtils
@@ -106,7 +107,8 @@ function navigationLights(boat, hull) {
   const top = lens(vector ? -1.04 : 0, height, pole)
   const mast = !vector && lens(0, 5.45, pole - 0.153)
   const stern =
-    !vector && lens(twin ? B / 2 - 0.65 : 1.04, twin ? 1.38 : 1.83, L * 0.47)
+    !vector &&
+    lens(twin ? 2.56 : 1.04, twin ? 1.94 : 1.83, twin ? 4.9 : L * 0.47)
   return (angle, lines, cockpit) => {
     const lit = lightSectors(angle, lines)
     port.visible = !cockpit && lit.port
@@ -165,13 +167,14 @@ export function createView(canvas, marker, sim, cfg, poly) {
     )
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.08, 800)
+  camera.layers.enable(1) // Rain is visible only to the player.
   const { hull, sc } = sim,
     quay = sc.walls.find((w) => w.quay)
   const sky = atmosphere(cfg)
   const { night, dusk, fog } = sky
   scene.fog = fog
     ? new T.Fog(sky.horizon, 1, 30)
-    : new T.FogExp2(sky.horizon, cfg.wx === 'rain' ? 0.009 : 0.0055)
+    : new T.FogExp2(sky.horizon, cfg.wx === 'rain' ? 0.009 : 0.0045)
   const sun = new T.DirectionalLight(sky.key, sky.intensity)
   const sunOffset = sky.light.clone().multiplyScalar(44)
   renderer.shadowMap.enabled = !fog && !eco
@@ -180,20 +183,22 @@ export function createView(canvas, marker, sim, cfg, poly) {
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(soft ? 768 : 1024)
   Object.assign(sun.shadow.camera, {
-    left: -21,
-    right: 21,
-    bottom: -21,
-    top: 21,
+    left: -14,
+    right: 14,
+    bottom: -14,
+    top: 14,
     near: 1,
     far: 90,
   })
-  sun.shadow.normalBias = 0.034
-  sun.shadow.bias = -0.0003
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.position.copy(sunOffset)
+  sun.shadow.normalBias = 0.05
+  sun.shadow.bias = -0.00058
   scene.add(
     new T.HemisphereLight(
       sky.ambient,
       sky.bounce,
-      night ? 0.94 : dusk ? 1.36 : 1.75,
+      night ? 1.02 : dusk ? 1.22 : 1.45,
     ),
     sun,
     sun.target,
@@ -245,6 +250,16 @@ export function createView(canvas, marker, sim, cfg, poly) {
     (cfg.windDir * Math.PI) / 180,
     eco,
     goal,
+  )
+  const releaseFinish = finishes(
+    scene,
+    renderer,
+    boat,
+    sky,
+    station,
+    hull,
+    reflect,
+    eco,
   )
   const focus = sc.zone?.ghost || {
     x: quay.x + quay.w / 2,
@@ -525,6 +540,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
       obj.material?.dispose()
     })
     sun.shadow.dispose()
+    releaseFinish()
     reflect.dispose()
     renderer.resetState()
     // WebGLRenderer reuses this canvas context when the next vessel is chosen.

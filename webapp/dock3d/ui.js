@@ -151,7 +151,7 @@ var dockView = (function () {
       notice('dockLoading', 0)
       try {
         const [scene, ropes] = await Promise.all([
-          import('./scene.js?v=5'),
+          import('./scene.js?v=6'),
           import('./lines.js'),
         ])
         if (token !== request) return
@@ -434,8 +434,9 @@ var dockView = (function () {
       rotateNeedle('bowNeedle', heading - bearing)
       el('courseChip').classList.toggle('astern', s.u < -0.05)
       hudText('course', String(heading).padStart(3, '0') + '°')
-      // The 2D canvas doubles as the weather layer, never as the 3D surface.
-      if (cfg.wx === 'rain') {
+      // The full scene has its own shower. Only the economy one, which has
+      // none, borrows the 2D canvas as a weather layer.
+      if (cfg.wx === 'rain' && cfg.graphics === 'eco') {
         cx2.clearRect(0, 0, cv.width, cv.height)
         drawRain(cx2, s, cv.width, cv.height, view.bearing())
       }

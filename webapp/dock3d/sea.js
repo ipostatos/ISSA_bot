@@ -1,11 +1,53 @@
 import * as T from '../vendor/three/three.module.min.js'
-import { random } from './model.js?v=3'
+import { random } from './model.js?v=4'
+// A periodic height field and its analytical derivatives. Integer frequencies
+// keep all four edges continuous. Share CPU data across vessel changes and let
+// the GPU filter distant ripples with mipmaps instead of evaluating 28 waves.
+let field
+export function waveField() {
+  if (field) return field
+  const rng = random(302),
+    n = 256
+  const table = new Float32Array(n)
+  for (let i = 0; i < n; i++) table[i] = Math.sin((i * 2 * Math.PI) / n)
+  const waves = []
+  for (let i = 0; i < 28; i++) {
+    const k = 5 + i * 1.19
+    const a = (rng() - 0.5) * 1.95
+    const x = Math.round(k * Math.sin(a)),
+      y = Math.round(k * Math.cos(a))
+    waves.push({
+      x,
+      y,
+      phase: Math.floor(rng() * n),
+      gain: 1 / Math.hypot(x, y),
+    })
+  }
+  field = new Uint8ClampedArray(n * n * 4)
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let dx = 0,
+        dy = 0,
+        h = 0
+      for (let i = 0; i < waves.length; i++) {
+        const w = waves[i],
+          phase = w.x * x + w.y * y + w.phase
+        const slope = table[(phase + 64) & 255] * w.gain
+        h += table[phase & 255]
+        dx += slope * w.x
+        dy += slope * w.y
+      }
+      const p = (y * n + x) * 4
+      field[p] = rng() * 255
+      field[p + 1] = 128 + 23 * dx
+      field[p + 2] = 128 + 15 * dy
+      field[p + 3] = 128 + 12 * h
+    }
+  field = new Uint8Array(field.buffer)
+  return field
+}
 function noise() {
-  const n = 256,
-    raw = new Uint8Array(n * n * 4),
-    rng = random()
-  for (let i = 0; i < raw.length; i++) raw[i] = 255 * rng()
-  const tex = new T.DataTexture(raw, n, n)
+  const tex = new T.DataTexture(waveField(), 256, 256)
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.generateMipmaps = true
   tex.minFilter = T.LinearMipmapLinearFilter
@@ -91,17 +133,17 @@ export function atmosphere(cfg) {
   const shade = (day, sunset, dark) =>
     new T.Color(night ? dark : dusk ? sunset : day)
   const haze = shade(0xb8cdd5, 0x9a8b91, 0x273b50)
-  const horizon = shade(0xd0e9fa, 0xffb179, 0x284467).lerp(haze, cloud)
-  const zenith = shade(0x2983ce, 0x55518b, 0x060d27).lerp(
+  const horizon = shade(0xc3e0ee, 0xffa467, 0x314b6d).lerp(haze, cloud)
+  const zenith = shade(0x156bc1, 0x504482, 0x050e24).lerp(
     shade(0x586f81, 0x4c495d, 0x111e31),
     cloud,
   )
   const light = new T.Vector3(
     ...(dusk
-      ? [0.39, 0.076, 1]
+      ? [0.112, 0.122, 1]
       : night
         ? [-0.48, 0.52, 1]
-        : [0.82, 1.12, -0.78]),
+        : [0.78, 0.86, -0.58]),
   ).normalize()
   return {
     horizon,
@@ -109,12 +151,13 @@ export function atmosphere(cfg) {
     light,
     cloud,
     fog,
+    rain,
     night,
     dusk,
-    intensity: (night ? 0.55 : dusk ? 2.45 : 2.16) * (1 - 0.87 * cloud),
-    key: shade(0xfff1de, 0xffac69, 0x9fc6ff),
+    intensity: (night ? 0.55 : dusk ? 3.38 : 3.02) * (1 - 0.87 * cloud),
+    key: shade(0xffeed5, 0xff9f58, 0x9fc6ff),
     ambient: shade(0xe4f0ff, 0xffdcd7, 0x91b6f0),
-    bounce: shade(0xa0b9cc, 0x93798a, 0x557198),
+    bounce: shade(0x71abb9, 0x646e95, 0x44638a),
     water: shade(0xffffff, 0x8781a0, 0x2a4268).lerp(
       shade(0xacc7cb, 0x808197, 0x2d4559),
       cloud,
@@ -148,6 +191,13 @@ void main(){
  c=mix(c,vapor,coverage*.91);
  c+=sunlight*(1.-cloud)*(1.-coverage*.92)*
    (.49*exp(-radius*22.)+.94*(1.-smoothstep(.010,.013,radius)));
+ // Clear nights reveal a sparse field of pinpoints above the haze.
+ if(night>.5&&h>.065){
+   vec2 point=d.xz/(h+.6)*345.;
+   float star=noiseAt((floor(point)+.5)/256.);
+   c+=vec3(.69,.78,1.)*smoothstep(.988,1.,star)*smoothstep(.065,.34,h)
+     *(1.-smoothstep(.02,.38,length(fract(point)-.5)))*(1.-coverage)*(1.-cloud);
+ }
  c=mix(c,horizon,smoothstep(.86,1.,cloud)*.98);
  // Output in linear light so the sky and buildings use the same reflection map.
  gl_FragColor=vec4(pow(c,vec3(2.2)),1.);
@@ -164,13 +214,13 @@ uniform vec2 size,windDir,thrust,visibility;
 uniform float time,drift,speed,wind,cloud,night,dusk,engineOffset,rudder,thruster;
 varying vec3 world;
 float hash(vec2 p){return texture2D(dimples,p/256.).x;}
-vec2 wave(vec2 p){return texture2D(dimples,p/256.).gb-.5;}
+vec3 wave(vec2 p){return texture2D(dimples,p).gba-.5;}
 
 // A turning outdrive or a deflected rudder redirects the propeller stream.
 // Ahead and astern jets emerge on opposite sides of the propeller.
 float jet(vec2 local, float throttle) {
  float travel=sign(throttle)*(local.y-.41*size.y);
- float width=.23+max(0.,travel)*.19;
+ float width=.31+max(0.,travel)*.225;
  float offset=local.x-sin(rudder)*travel*.73;
  return sqrt(abs(throttle))*smoothstep(-.4,.4,travel)*
    (1.-smoothstep(.5,2.+abs(throttle)*6.,travel))*
@@ -182,42 +232,73 @@ void main(){
  float dist=length(look);
  vec3 v=-look/dist;
  float t=time;
- vec2 waves=vec2(dot(p,vec2(windDir.y,-windDir.x)),dot(p,windDir));
- vec2 a=wave(waves*vec2(.8,2.1)-vec2(.36,drift))+
-        .65*wave(waves*vec2(2.6,4.4)+vec2(-.35*t,-drift*1.42));
- vec2 q=mat2(.866,.5,-.5,.866)*waves;
- vec2 b=wave(q*vec2(5.,10.)-vec2(t*.57,t*1.3))+.66*wave(p*vec2(18.,30.)+vec2(t*1.3,t*.66));
- vec2 ripples=(a*.128+b*.108)*(.27+min(22.,wind)*.067);
- vec2 slope=mat2(windDir.y,-windDir.x,windDir.x,windDir.y)*ripples-gradient;
- vec3 n=normalize(vec3(slope.x,1.,slope.y));
- vec3 r=reflect(-v,n);
- float fres=pow(max(0.,1.-max(0.,dot(n,v))),3.);
- float broad=hash(p*.24)*.56+hash(p*.62)*.29+hash(p*1.53)*.15;
- float depth=clamp(.65+broad*.58-.56*smoothstep(12.,38.,length(p-vec2(22.,32.))),.0,1.);
- vec3 col=mix(vec3(.025,.69,.674),vec3(.013,.29,.403),depth);
- col+=vec3(.0,.071,.075)*(broad+a.y*.7+b.y*.43);
- col*=water;
- #ifdef ECONOMY
- vec3 refl=mix(horizon,zenith,smoothstep(.0,.75,r.y));
- #else
- vec4 proj=mirror*vec4(world,1.);
- vec2 uv=proj.xy/proj.w*.5+.5;
- uv+=slope*vec2(.13,.38)*min(1.,18./dist);
- vec3 refl=texture2D(reflection,clamp(uv,.002,.998)).rgb;
- refl=pow(max(refl,vec3(0.)),vec3(.4545));
+ // Waves propagate downwind. Cross seas and capillary ripples use
+ // different speeds so that a crest never looks like a sliding image.
+ mat2 basis=mat2(windDir.y,-windDir.x,windDir.x,windDir.y);
+ vec2 waves=vec2(dot(p,basis[0]),dot(p,basis[1]));
+ mat2 crossSea=mat2(.866,.5,-.5,.866);
+ vec3 a=wave(waves*vec2(.042,.065)-vec2(.004*t,.11*drift));
+ vec3 b=wave((crossSea*waves)*vec2(.092,.135)+vec2(.008*t,-.172*drift)+a.xy*.018);
+ vec2 ripples=a.xy+.63*(b.xy*crossSea);
+ #ifndef ECONOMY
+ vec3 fine=wave(waves*vec2(.315,.49)-vec2(.018*t,.39*drift)+b.xy*.024);
+ ripples+=fine.xy*.51;
+ // Short wind chop is filtered away when the viewing footprint grows.
+ vec3 capillary=wave(waves*vec2(.75,1.08)-vec2(.042*t,.86*drift)+fine.xy*.052);
+ ripples+=capillary.xy*(.23+cloud*.3);
  #endif
- col=mix(col,refl, min(.94,.16+.13*dusk+fres*.82));
+ vec2 slope=gradient+basis*ripples*(.052+min(24.,wind)*.023);
+ vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
+ vec3 r=reflect(-v,n);
+ float fres=pow(1.-clamp(dot(n,v),.0,1.),3.4);
+ float broad=hash(p*.18)*.54+hash(p*.52)*.31+hash(p*1.74)*.15;
+ float depth=smoothstep(.04,1.05,.99-.69*smoothstep(12.,35.,length(p-vec2(22.,32.)))+(broad-.5)*.8);
+ vec3 col=mix(vec3(.013,.595,.606),vec3(.01,.17,.312),depth);
+ col+=vec3(.018,.165,.149)*(a.z+.51*b.z+dot(n,light)*.24);
+ col*=water;
+ vec3 sky=mix(horizon,zenith,smoothstep(.0,.85,r.y));
+ vec3 refl=sky;
+ #ifndef ECONOMY
+ vec4 proj=mirror*vec4(world,1.);
+ vec2 uv=proj.xy/max(proj.w,.001)*.5+.5;
+ // Project distortion along screen axes, independent of orbit angle.
+ vec2 shift=(mat3(viewMatrix)*vec3(slope.x,0.,slope.y)).xy;
+ uv+=vec2(shift.x*.18,shift.y*.28+slope.y*.096)*min(1.,23./dist);
+ vec2 edge=min(uv,1.-uv);
+ float inside=smoothstep(-.075,.012,min(edge.x,edge.y));
+ // Fade the last texels into sky rather than stretching buildings
+ // outside the reflection frustum.
+ vec3 reflected=texture2D(reflection,clamp(uv,.002,.998)).rgb;
+ refl=mix(sky,pow(max(reflected,vec3(0.)),vec3(.4545)),inside);
+ #endif
+ col=mix(col,refl,min(.965,.105+.12*dusk+fres*.845));
+ col+=vec3(.018,.093,.132)*water*smoothstep(-.27,.35,a.z+b.z*.55);
+ #ifndef ECONOMY
+ float facets=dot(fine.xy+.62*capillary.xy,vec2(.58,-.8));
+ col+=vec3(.048,.086,.104)*facets*water;
+ // Sparkle fades in with distance: next to the camera it reads as scratches.
+ col+=vec3(.36,.51,.57)*smoothstep(.27,.62,facets+.45*b.x)*water*(1.-cloud)*(.22+.78*smoothstep(9.,30.,dist));
+ #endif
  vec2 rel=p-boat.xy;
  rel=mat2(cos(boat.z),-sin(boat.z),sin(boat.z),cos(boat.z))*rel;
- vec2 scaled=rel*vec2(3.75,11.8)/size;
- float hull=length((scaled-vec2(.36,.43))*vec2(.42,.151));
- col*=.52+.48*smoothstep(.77,1.26,hull+b.y*.087);
  float pier=length(max(abs(p-berth.xy)-berth.zw,0.));
- col*=.7+.3*smoothstep(.0,1.2,pier+b.x*.12);
- if(abs(scaled.x)<9. && abs(scaled.y)<20.) {
-   float aft=speed<0.?-scaled.y:scaled.y;
-   float wake=1.-smoothstep(.0,1.,abs(abs(scaled.x)-1.86-.16*max(.0,aft-3.))*.93);
-   wake*=smoothstep(-5.,.0,aft)*(1.-smoothstep(4.,17.,aft))*min(1.,abs(speed)*.63);
+ col*=.55+.45*smoothstep(.0,1.75,pier+b.x*.12);
+ if(abs(rel.x)<10. && abs(rel.y)<22.) {
+   // Each demi-hull casts its own contact shadow. Leave the tunnel open.
+   float side=engineOffset>0.?abs(abs(rel.x)-engineOffset):abs(rel.x);
+   float halfBeam=engineOffset>0.?.65:size.x*.49;
+   float fore=rel.y/size.y;
+   float width=halfBeam*(1.-.84*smoothstep(.05,.51,-fore));
+   float edgeDistance=max(side-width,abs(fore)*size.y-size.y*.475);
+   col*=.41+.59*smoothstep(-.34,1.54,edgeDistance+b.x*.11);
+   float aft=speed<0.?-rel.y:rel.y;
+   float trail=max(0.,aft+.32*size.y);
+   float kts=abs(speed);
+   float eddy=side-width-.185*max(.0,aft-.17*size.y)+.07*b.x;
+   float wake=(1.-smoothstep(.0,.24+.049*trail,abs(eddy)))*
+     smoothstep(.0,2.,trail)*(1.-smoothstep(4.,15.,aft))*min(1.,kts*.48);
+   float crest=sin(eddy*11.-trail*.95+a.z*2.);
+   col+=vec3(.13,.25,.25)*water*crest*wake;
    float wash=jet(rel+vec2(engineOffset,0.),thrust.x);
    if(engineOffset>0.) wash+=jet(rel-vec2(engineOffset,0.),thrust.y);
    if(thruster!=0.){
@@ -225,16 +306,79 @@ void main(){
      wash+=smoothstep(.0,1.,across)*(1.-smoothstep(size.x*.5,size.x*.5+3.,across))*
        (1.-smoothstep(.0,.6+.18*across,abs(rel.y+.38*size.y)));
    }
-   float froth=smoothstep(.09,.62,b.y+a.x*.55+.32);
-   col=mix(col,vec3(.85,1.,.98)*water,clamp(wake+wash,0.,1.)*froth);
+   vec3 swirl=wave(rel*.19-vec2(0.,t*.38)+a.xy*.043);
+   float bubbles=abs(swirl.z)*1.37+swirl.x+b.z;
+   #ifndef ECONOMY
+   bubbles+=capillary.z*1.1 + (hash(rel*18.+.4*swirl.xy-vec2(0.,t*2.))-.5)*.51;
+   #endif
+   float froth=smoothstep(.035,.57,bubbles);
+   col=mix(col,vec3(.83,.98,.98)*water,clamp(wake+wash*1.28,0.,1.)*(.11+.87*froth));
  }
- float sun=max(.0,dot(r,light));
- vec3 shine=mix(vec3(1.,.94,.76),vec3(1.,.53,.22),dusk);
- col+=shine*(pow(sun,420.)*1.8+pow(sun,36.)*.10)*(1.-cloud)*(1.-.8*night);
- col+=vec3(.32,.44,.47)*smoothstep(.66,.93,b.x+a.x*.5)*water;
+ float sun=clamp(dot(r,light),.0,1.);
+ // Reflected dusk lights stretch along the line of sight to the pier.
+ if(night+dusk>.0 && pier<32.){
+   vec2 first=vec2(berth.x-berth.z+3.,berth.y-berth.w+.62);
+   float path=(p.y-cameraPosition.z)/max(first.y-cameraPosition.z,.01);
+   if(path>.02 && path<1.){
+     float lateral=(p.x-cameraPosition.x)/path+cameraPosition.x-first.x;
+     float lamp=clamp(floor(lateral/9.+.5),0.,floor((2.*berth.z-4.)/9.));
+     float streak=abs(lateral-9.*lamp+1.6*slope.x+.41*b.x);
+     float glitter=(1.-smoothstep(.0,1.22,streak))*(1.-smoothstep(1.,23.,pier));
+     col+=vec3(1.,.51,.163)*glitter*smoothstep(-.17,.29,a.x+b.y)*(.74*night+.27*dusk);
+   }
+ }
+ vec3 shine=mix(vec3(1.,.945,.84),vec3(1.,.53,.22),dusk);
+ shine=mix(shine,vec3(.38,.57,.89),night);
+ float highlight=pow(sun,970.)*2.35+pow(sun,85.)*.29+pow(sun,12.)*.055;
+ col+=shine*highlight*(1.-cloud)*(1.-.56*night);
  col=mix(col,horizon,smoothstep(visibility.x,visibility.y,dist));
- gl_FragColor=vec4(col,1.);
+ gl_FragColor=vec4(max(col,vec3(.0)),1.);
 }`
+// One GPU-driven shower, shared time and wind with the water. Geometry is
+// world-aligned to avoid streaks rotating with the camera or falling indoors.
+function shower(uniforms) {
+  const geo = new T.BufferGeometry(),
+    rng = random(129),
+    points = []
+  for (let i = 0; i < 6500; i++) {
+    const x = rng() * 42,
+      z = rng() * 42,
+      y = rng() * 18
+    points.push(x, y, z, x, y, z)
+  }
+  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  const rain = new T.LineSegments(
+    geo,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms,
+      vertexShader: `
+    uniform vec2 windDir;
+    uniform float time,wind;
+    varying float alpha;
+    void main(){
+      float tip=mod(float(gl_VertexID),2.);
+      float y=mod(position.y-time*10.,18.)-tip*.42;
+      vec2 p=position.xz-windDir*y*min(1.,wind*.04);
+      p=mod(p-cameraPosition.xz+21.,42.)-21.;
+      vec3 rel=vec3(p.x,y-cameraPosition.y,p.y);
+      float d=length(rel);
+      alpha=(1.-smoothstep(7.,21.,d))*smoothstep(.75,3.,d)*(.08+.4*tip);
+      gl_Position=projectionMatrix*viewMatrix*vec4(rel+cameraPosition,1.);
+    }`,
+      fragmentShader: `
+    varying float alpha;
+    uniform float night;
+    void main(){
+      gl_FragColor=vec4(vec3(.77,.85,.94),alpha*(1.-night*.52));
+    }`,
+    }),
+  )
+  rain.frustumCulled = false
+  return rain
+}
+
 export function sea(
   scene,
   renderer,
@@ -305,6 +449,11 @@ export function sea(
       fragmentShader: waterShader,
     }),
   )
+  if (skyState.rain && !eco) {
+    const drops = shower(seaU)
+    drops.layers.set(1)
+    scene.add(drops)
+  }
   goal.traverse((obj) => floatOverlay(obj, seaU.swell))
   floatOverlay(scene.getObjectByName('buoys'), seaU.swell)
   scene.add(mesh)
@@ -339,6 +488,7 @@ export function sea(
     seaU.size.value.set(s.hull.B, s.hull.L)
     if (!target || !update) return
     cam.copy(camera)
+    cam.layers.set(0)
     camera.getWorldDirection(v)
     v.y *= -1
     cam.position.y *= -1
@@ -357,6 +507,18 @@ export function sea(
     renderer.setRenderTarget(null)
     mesh.visible = true
     hide.visible = was
+  }
+  reflect.noise = uniforms.dimples
+  reflect.time = uniforms.time
+  reflect.capture = (draw) => {
+    const was = goal.visible
+    mesh.visible = goal.visible = false
+    try {
+      draw()
+    } finally {
+      mesh.visible = true
+      goal.visible = was
+    }
   }
   reflect.dispose = () => {
     dimples.dispose()
