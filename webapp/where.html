@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title data-i18n="whTitle">Где мы?</title>
+<link rel="stylesheet" href="theme.css?v=4">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="nav.js?v=4"></script>
+<script src="i18n.dict.js?v=10"></script>
+<script src="i18n.js?v=3"></script>
+<script src="migration.js?v=3"></script>
+<script src="srs.js?v=4"></script>
+<script src="progress.js?v=3"></script>
+<script src="mistakes.js?v=3"></script>
+<script src="sync.js?v=4"></script>
+<script src="icons.js?v=3"></script>
+<script src="where_data.js?v=1"></script>
+<style>
+  :root{ --sea:#10283b; --grid:#1b3950; --land:#4a4632; --shore:#a89a6a; --me:#7cc0f5; --cur:#5fd6a8; --lop:#d9a4f0; --rock:#ff7a6e; --yes:#6fd896; --no:#ff9a90 }
+  .lite{ --sea:#dcebf4; --grid:#c1d8e6; --land:#efe3bd; --shore:#8a7a4a; --me:#1767a6; --cur:#0f7a5a; --lop:#8a3ea8; --rock:#c0271d; --yes:#1f6b3c; --no:#a32a22 }
+  body{ padding:6px 14px calc(16px + env(safe-area-inset-bottom)) }
+  button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation }
+  button:focus-visible, svg :focus-visible, #map:focus-visible{ outline:3px solid var(--accent); outline-offset:-3px }
+  header{ display:flex; align-items:center; margin:0 -8px 6px }
+  header > div{ flex:1; text-align:center; min-width:0 }
+  h1{ font-size:17px; line-height:1.2; margin:0; font-weight:700 }
+  .phase{ font-size:13px; line-height:1.3; color:var(--hint) }
+  .arrow{ width:44px; height:44px; border:0; background:none; display:grid; place-items:center }
+  .arrow path{ fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round }
+  .chart{ position:relative; height:clamp(250px, calc(100svh - var(--tg-top, 0px) - 400px), 100vw); border-radius:16px; overflow:hidden; border:1px solid var(--border) }
+  #map{ display:block; width:100%; height:100%; background:var(--sea); user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+  #map.drag{ touch-action:none; cursor:crosshair }
+  #map text{ font-size:13px; font-weight:600; fill:var(--text); stroke:var(--sea); stroke-width:4; paint-order:stroke; stroke-linejoin:round }
+  #marks text, #port text{ stroke:var(--land) }
+  .thin{ fill:none; stroke-width:2.5; stroke-linejoin:round }
+  .spot{ cursor:pointer } #map .spot:focus-visible{ outline:none } .spot:focus-visible circle + circle{ stroke:var(--accent); stroke-width:5 }
+  .read{ position:absolute; right:46px; bottom:9px; padding:4px 10px; border-radius:9px; background:var(--bg); font-size:16px; line-height:1.4; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none }
+  .panel{ padding-top:12px }
+  h2{ font-size:17px; line-height:1.3; margin:0; font-weight:700 }
+  .task{ font-size:15px; line-height:1.4; margin:4px 0 0 }
+  .say{ font-size:14px; line-height:1.4; margin:8px 0 0; padding:9px 12px; border-radius:12px; background:var(--card) }
+  .opts, .turns{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:12px }
+  .turns{ grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .opts button, .turns button{ min-height:48px; padding:4px; border:1px solid var(--border); border-radius:12px; background:var(--card); font-size:16px; font-weight:600; font-variant-numeric:tabular-nums }
+  .opts button{ min-height:56px; font-size:19px; font-weight:700 }
+  .report{ list-style:none; margin:10px 0 0; padding:0; font-size:14px; line-height:1.35; display:grid; gap:5px }
+  .report li{ display:flex; gap:8px } .report b{ color:var(--no) } .report .y b{ color:var(--yes) }
+  #main{ min-height:50px; margin-top:12px }
+  .again{ display:block; width:100%; min-height:44px; margin-top:4px; border:0; background:none; color:var(--accent); font-size:15px }
+  .saved{ font-size:13px; line-height:1.4; color:var(--hint); margin:10px 0 0 }
+  .foot{ margin-top:16px }
+  @media (min-width:720px) and (min-height:700px){
+    h2{ font-size:20px } .task{ font-size:17px } .say, .report{ font-size:16px } .read{ font-size:20px } #map text{ font-size:15px }
+    .opts button, .turns button{ min-height:60px }
+  }
+  @media (min-width:720px) and (orientation:portrait){
+    .chart{ height:clamp(400px, calc(100svh - var(--tg-top, 0px) - 440px), 820px) }
+  }
+  @media (min-width:720px) and (orientation:landscape){
+    main{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr); gap:24px; align-items:start }
+    .panel{ padding-top:0 } .chart{ height:clamp(250px, calc(100svh - var(--tg-top, 0px) - 90px), 680px) }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button class="arrow" id="prev" type="button"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div><h1 data-i18n="whTitle"></h1><div class="phase" id="phase"></div></div>
+  <button class="arrow" id="next" type="button"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</header><main>
+  <div class="chart" id="chart">
+    <svg role="application" tabindex="0" id="map">
+      <path id="grid" stroke="var(--grid)" fill="none"/>
+      <path id="land" fill="var(--land)" stroke="var(--shore)" stroke-width="1.5"/>
+      <path id="lops" class="thin" stroke="var(--lop)"/>
+      <path id="tri" fill="var(--lop)" fill-opacity=".18"/>
+      <g id="marks"></g>
+      <g id="old">
+        <path id="way1" class="thin" stroke="var(--me)"/><path id="way2" class="thin" stroke="var(--cur)"/>
+        <g id="start"><circle r="5" fill="var(--text)"/><text y="19"></text></g>
+        <path id="dr" d="M-6 0H6M0 -6V6" stroke="var(--me)" stroke-width="2.5"/>
+        <g id="ep"><path d="M0 -8L7 5H-7Z" fill="var(--sea)" stroke="var(--cur)" stroke-width="2"/><circle r="1.5" fill="var(--cur)"/></g>
+      </g>
+      <g id="port"><rect x="-6" y="-6" width="12" height="12" rx="2" fill="var(--text)"/><text y="-10"></text></g>
+      <g id="pen"><circle r="13" fill="none" stroke="var(--text)" stroke-width="2"/><circle r="3" fill="var(--text)"/></g>
+      <g id="rock"><path d="M-9 0H9M0 -9V9" stroke="var(--rock)" stroke-width="3"/><circle r="15" fill="none" stroke="var(--rock)" stroke-width="2" stroke-dasharray="3 4"/><text y="30" text-anchor="middle" style="fill:var(--rock)"></text></g>
+      <g id="fix"><circle r="7" fill="none" stroke="var(--text)" stroke-width="2.5"/><circle r="2" fill="var(--text)"/></g>
+      <path id="track" stroke="var(--text)" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round" fill="none"/>
+      <path id="nose" class="thin" stroke="var(--me)"/><path id="pull" class="thin" stroke="var(--cur)"/>
+      <path id="boat" d="M0 -13C6 -5 6 4 4.5 12H-4.5C-6 4 -6 -5 0 -13Z" fill="var(--me)" stroke="var(--sea)" stroke-width="1.5"/>
+      <path id="bar" stroke="var(--text)" stroke-width="2" fill="none"/><text id="barT"></text>
+      <g id="north"><path d="M0 22V-10M-7 0L0 -12L7 0" stroke="var(--text)" stroke-width="2.5" fill="none" stroke-linejoin="round"/><text y="38" text-anchor="middle">N</text></g>
+      <g id="spots"></g>
+    </svg>
+    <span class="read" id="read"></span>
+  </div>
+  <div class="panel">
+    <div aria-live="polite"><h2 id="title"></h2><p class="task" id="task"></p><p class="say" id="say"></p></div>
+    <div class="opts" id="opts"></div>
+    <div class="turns" id="turns"></div>
+    <ul class="report" id="report"></ul>
+    <button class="btn" id="main" type="button"></button>
+    <button class="again" id="again" type="button" data-i18n="mobAgain"></button>
+    <p class="saved" id="saved" data-i18n="radSaved"></p>
+    <p class="foot" id="foot" data-i18n="whFoot"></p>
+  </div>
+</main>
+<script>
+"use strict";
+const N = window.WHERE, tg = window.Telegram && window.Telegram.WebApp;
+const $ = id => document.getElementById(id), t = (k, v) => I18N.t(k, v);
+const set = (id, a) => { for (const k in a) $(id).setAttribute(k, a[k]); };
+const vis = (id, on) => $(id).setAttribute("visibility", on ? "visible" : "hidden");
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+const num = x => x.toFixed(1).replace(".", I18N.lang === "en" ? "." : ",");
+const svg = (tag, a) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const STEPS = ["dr", "ep", "lop", "tri", "cts", "end"];
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+// run: 0 ещё не шли, 0..1 идём, 1 дошли
+let i = 0, sol, step, pt, say, errs, hdg, turned, run, lines, raf = 0, grab = null;
+const sc = () => N.SCENES[i], past = s => STEPS.indexOf(step) > STEPS.indexOf(s);
+const placing = () => step === "dr" || step === "ep", sailing = () => run > 0 && run < 1;
+const graded = new Set();          // засчитываем только первую попытку за заход
+function grade(qid, ok){
+  if (graded.has(qid)) return;
+  graded.add(qid);
+  if (window.SRS) SRS.grade(qid, ok);
+  if (window.Mistakes) Mistakes.record(qid, ok);
+  if (window.Progress) Progress.recordAnswer();
+  if (window.Sync) Sync.schedulePush();
+}
+
+
+function scene(k){
+  i = (k + N.SCENES.length) % N.SCENES.length; sol = N.solve(sc());
+  errs = { dr: 0, ep: 0, lop: 0, tri: 0, cts: 0 };
+  lines = N.bearings(sc(), sol).map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
+  go("dr");
+}
+function go(next){
+  cancelAnimationFrame(raf); grab = null;
+  if (next !== "end"){ run = 0; hdg = 0; turned = false; }
+  step = next; say = ""; pt = step === "ep" ? sol.dr : sc().start;
+  panel(); draw();
+}
+function good(next){ grade(N.Q[step], true); haptic(next === "end" ? "success" : "light"); go(next); }
+function bad(text){ grade(N.Q[step], false); errs[step]++; say = text; haptic("error"); panel(); draw(); }
+
+function place(){
+  if (!N.moved(step === "dr" ? sc().start : sol.dr, pt)){ say = t("whDrag"); return panel(); }
+  if (N.placed(sol, step, pt)) return good(step === "dr" ? "ep" : "lop");
+  bad(N.why(sc(), sol, step, pt) + (errs[step] >= 2 ? " " + N.answer(sc(), sol, step) : ""));
+}
+function corner(k){ k === sc().near ? good("cts") : bad(k === 3 ? N.CORNER.mid : N.CORNER.far); }
+function turnTo(h){ if (sailing()) return; hdg = Math.round(N.norm(h)) % 360; turned = true; run = 0; quiet(); draw(); }
+function quiet(){ if (say){ say = ""; panel(); } }
+function sail(){
+  if (sailing()) return;
+  if (!turned){ say = t("whTurn"); return panel(); }
+  const t0 = performance.now(), ms = calm.matches ? 1 : 2200;
+  run = .001; say = ""; panel();
+  const frame = now => {
+    run = Math.min(1, Math.max(.001, (now - t0) / ms));
+    if (run < 1){ draw(); raf = requestAnimationFrame(frame); return; }
+    if (N.sail(sc(), sol, hdg).ok) return good("end");
+    bad(N.missed(sc(), sol, hdg, errs.cts >= 2));
+  };
+  raf = requestAnimationFrame(frame);
+}
+
+/* карта: точку тянут относительно пальца, чтобы он её не закрывал; линию носа поворачивают к пальцу */
+const box = () => [$("chart").clientWidth, $("chart").clientHeight];
+function cam(){
+  const [W, H] = box();
+  if (step !== "tri") return { x: 3.35, y: 1.15, z: Math.min(W / 7.8, H / 7.6) };
+  const mid = k => { const v = [...sol.tri, sol.rock].map(p => p[k]); return (Math.max(...v) + Math.min(...v)) / 2; }, z = sol.zoom * Math.min(W, H) / 380;
+  return { x: mid(0), y: mid(1) - 10 / z, z };
+}
+function movePt(dx, dy){ pt = [Math.max(-.5, Math.min(7.2, pt[0] + dx)), Math.max(-2.4, Math.min(4.6, pt[1] + dy))]; quiet(); draw(); }
+function aim(e){
+  const b = $("map").getBoundingClientRect(), v = cam(), p = [v.x + (e.clientX - b.left - b.width / 2) / v.z, v.y - (e.clientY - b.top - b.height / 2) / v.z];
+  if (N.dist(p, sol.fix) > .3) turnTo(N.brg(sol.fix, p));
+}
+const map = $("map");
+map.onpointerdown = e => {
+  if (e.button || grab || !(placing() || step === "cts")) return;
+  grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; map.setPointerCapture(e.pointerId);
+  if (step === "cts") aim(e);
+};
+map.onpointermove = e => {
+  if (!grab || grab.id !== e.pointerId) return;
+  if (step === "cts") return aim(e);
+  const z = cam().z, dx = (e.clientX - grab.x) / z, dy = (grab.y - e.clientY) / z;
+  grab.x = e.clientX; grab.y = e.clientY;
+  if (placing()) movePt(dx, dy);
+};
+map.onpointerup = map.onpointercancel = map.onlostpointercapture = e => { if (grab && grab.id === e.pointerId) grab = null; };
+map.onkeydown = e => {
+  const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (!k || !(placing() || step === "cts")) return;
+  e.preventDefault();
+  if (placing()) movePt(k[0] * (e.shiftKey ? .5 : .1), k[1] * (e.shiftKey ? .5 : .1)); else turnTo(hdg + (k[0] || k[1]) * (e.shiftKey ? 5 : 1));
+};
+
+function draw(){
+  const [W, H] = box(), v = cam();
+  if (W < 100 || H < 100) return;       // экран ещё не разложен
+  const X = p => +(W / 2 + (p[0] - v.x) * v.z).toFixed(1), Y = p => +(H / 2 - (p[1] - v.y) * v.z).toFixed(1);
+  const P = p => X(p) + " " + Y(p), at = p => `translate(${P(p)})`, line = (a, b) => `M${P(a)}L${P(b)}`;
+  const head = (a, b) => { if (!N.moved(a, b)) return ""; const d = N.brg(a, b), k = 9 / v.z; return line(a, b) + `M${P(N.go(b, d + 155, k))}L${P(b)}L${P(N.go(b, d - 155, k))}`; };
+  const tri = step === "tri", passage = step === "cts" || step === "end";
+  let grid = ""; const unit = tri ? .1 : 1, first = c => Math.floor(c / unit) * unit;
+  for (let x = first(v.x - W / 2 / v.z); X([x, 0]) < W; x += unit) grid += `M${X([x, 0])} 0V${H}`;
+  for (let y = first(v.y - H / 2 / v.z); Y([0, y]) > 0; y += unit) grid += `M0 ${Y([0, y])}H${W}`;
+  set("grid", { d: grid });
+  set("land", { d: "M" + N.COAST.map(P).join("L") + `V-50H${X(N.COAST[0])}Z` });
+  // подписи у края карты разворачиваем внутрь
+  const side = (p, node, off) => { const x = X(p), a = x > W - 48 ? "end" : x < 48 ? "start" : "middle"; node.setAttribute("text-anchor", a); node.setAttribute("x", a === "end" ? off : a === "start" ? -off : 0); };
+  vis("marks", !tri);
+  N.MARKS.forEach((m, k) => { const g = $("marks").children[k]; g.setAttribute("transform", at(m)); side(m, g.lastChild, Math.min(12, k ? X(m) - 4 : W - X(m) - 4)); });
+  $("old").style.display = tri ? "none" : ""; set("old", { opacity: passage ? .3 : 1 });
+  set("start", { transform: at(sc().start) }); { const e = sc().start[0] > 5, l = $("start").lastElementChild; l.setAttribute("text-anchor", e ? "end" : "start"); l.setAttribute("x", e ? -8 : 8); }
+  set("way1", { d: head(sc().start, step === "dr" ? pt : sol.dr) }); set("way2", { d: step === "ep" ? head(sol.dr, pt) : past("ep") ? head(sol.dr, sol.ep) : "" });
+  set("dr", { transform: at(sol.dr) }); $("dr").style.display = past("dr") ? "" : "none";
+  set("ep", { transform: at(sol.ep) }); $("ep").style.display = past("ep") ? "" : "none";
+  set("pen", { transform: at(pt) }); vis("pen", placing());
+  set("lops", { d: tri || passage ? sol.lops.map(l => line(l.m, N.go(l.m, l.t + 180, 9))).join("") : "", opacity: passage ? .25 : 1 });
+  set("tri", { d: tri ? "M" + sol.tri.map(P).join("L") + "Z" : "" });
+  set("rock", { transform: at(sol.rock) }); vis("rock", tri);
+  if (tri){
+    const all = [...sol.tri, sol.mid];
+    [...$("spots").children].forEach((g, k) => { g.setAttribute("transform", at(all[k])); g.firstChild.setAttribute("r", Math.max(9, Math.min(24, ...all.filter((_, j) => j !== k).map(p => N.dist(p, all[k]) * v.z / 2)))); });
+  }
+  set("port", { transform: at(sc().port) }); vis("port", passage);
+  { const e = sc().port[0] > 5, l = $("port").lastElementChild; l.setAttribute("text-anchor", e ? "end" : "start"); l.setAttribute("x", e ? -10 : 10); }
+  set("fix", { transform: at(sol.fix) }); vis("fix", passage);
+  const r = N.sail(sc(), sol, hdg), done = passage && run === 1, here = passage && run ? r.at(r.t * run) : null;
+  // треугольник скоростей показываем целиком: если стрелка не влезает на карту, уменьшаем весь
+  const full = N.go(sol.fix, hdg, sc().kn * r.t), room = [[0, 6.9], [1, 4.5]].map(([k, lim]) => full[k] > lim ? (lim - sol.fix[k]) / (full[k] - sol.fix[k]) : 1), fit = Math.min(1, ...room);
+  const tip = N.go(sol.fix, hdg, done ? sc().kn * r.t * fit : 2.6);
+  set("nose", { d: passage ? head(sol.fix, tip) : "" }); set("pull", { d: done ? head(tip, r.at(r.t * fit)) : "" });
+  set("track", { d: here ? line(sol.fix, here) : "" });
+  vis("boat", !!here); if (here) set("boat", { transform: at(here) + ` rotate(${hdg})` });
+  const len = unit * v.z; set("bar", { d: `M12 ${H - 13}v-6m0 3h${len.toFixed(1)}m0 -3v6` }); set("barT", { x: len + 19, y: H - 11 }); $("barT").textContent = t(tri ? "whTenth" : "whOne");
+  set("north", { transform: `translate(${W - 22} ${H - 50})` });
+  const from = step === "dr" ? sc().start : sol.dr, d = N.dist(from, pt);
+  const read = placing() ? N.D3(d < .05 ? 0 : N.brg(from, pt)) + " · " + t("whMiles", { n: num(d) }) : passage ? t("whHdg", { a: N.D3(hdg) }) : "";
+  $("read").textContent = read; show("read", !!read);
+  map.classList.toggle("drag", placing() || step === "cts");
+  set("map", { "aria-label": t("whMap") + ". " + $("title").textContent + (read ? ". " + read : "") });
+}
+
+function button(txt, go){ const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.onclick = go; return b; }
+function panel(){
+  const s = sc(), end = step === "end", cts = step === "cts", kn = x => t("whKn", { n: x % 1 ? num(x) : x }), time = t("whT" + s.min);
+  $("phase").textContent = t("encCount", { i: i + 1, n: N.SCENES.length }) + " · " + t({ dr: "whP1", ep: "whP2", lop: "whP3", tri: "whP3", cts: "whP4", end: "mobP4" }[step]);
+  const mag = N.magnetic(s, sol), way = end && N.sail(s, sol, hdg);
+  $("title").textContent = t({ dr: "whDr", ep: "whEp", lop: "whLop", tri: "whTri", cts: "whCts", end: "whEnd" }[step], { a: N.D3(mag) });
+  $("task").textContent = {
+    dr: () => t("whDrT", { t: time, c: N.D3(s.c), k: kn(s.kn) }), ep: () => t("whEpT", { s: N.D3(s.set), d: kn(s.drift), t: time }),
+    lop: () => t("whLopT", { v: Math.abs(s.vari) + "° " + (s.vari > 0 ? "E" : "W") }), tri: () => t("whTriT"),
+    cts: () => t("whCtsT", { k: kn(s.kn), s: N.D3(s.set), d: kn(s.drift) }),
+    end: () => t("whEndT", { h: N.D3(hdg), g: N.D3(N.brg(sol.fix, way.end)), m: Math.round(way.t * 60), k: kn(+(N.dist(sol.fix, way.end) / way.t).toFixed(1)) }),
+  }[step]();
+  $("say").textContent = say; show("say", !!say);
+  const lop = step === "lop";
+  show("opts", lop); if (lop && !$("opts").children.length) $("opts").replaceChildren(...lines.map(x => button(N.D3(x.a), () => x.e ? bad(x.e) : good("tri")))); if (!lop) $("opts").replaceChildren();
+  show("turns", cts);
+  if (step !== "tri") $("spots").replaceChildren();
+  else if (!$("spots").children.length) $("spots").replaceChildren(...[0, 1, 2, 3].map(k => {
+    const g = svg("g", { class: "spot", role: "button", tabindex: 0, "aria-label": k === 3 ? t("whMid") : t("whCorner", { n: k + 1 }) });
+    g.append(svg("circle", { r: 24, fill: "transparent" }), svg("circle", { r: 8, fill: "var(--sea)", stroke: "var(--text)", "stroke-width": 3 }));
+    g.onclick = () => corner(k); g.onkeydown = e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); corner(k); } };
+    return g;
+  }));
+  show("report", end);
+  if (end) $("report").replaceChildren(...N.report(s).map(([k, y, n]) => {
+    const e = document.createElement("li"), b = document.createElement("b"), x = document.createElement("span");
+    e.className = errs[k] ? "" : "y"; b.textContent = errs[k] ? "✕" : "✓"; x.textContent = errs[k] ? n : y; e.append(b, x); return e;
+  }));
+  show("main", placing() || cts || end);
+  $("main").textContent = placing() ? t("whHere") : cts ? t(sailing() ? "whGoing" : "whGo") : t(i === N.SCENES.length - 1 ? "encFirst" : "encGo");
+  $("main").onclick = placing() ? place : cts ? sail : () => scene(i + 1);
+  show("again", end); show("saved", end); show("foot", end);
+}
+
+function theme(){
+  // вне Telegram SDK всегда отвечает «light», поэтому там слушаем систему
+  const inTg = tg && tg.initData, lite = inTg ? tg.colorScheme === "light" : matchMedia("(prefers-color-scheme: light)").matches;
+  document.documentElement.classList.toggle("lite", lite);
+}
+N.MARKS.forEach((_, k) => { const g = svg("g", {}), x = svg("text", { y: -11 }); x.textContent = t("whMark" + k); g.append(svg("circle", { r: 5, fill: "var(--lop)" }), x); $("marks").append(g); });
+$("start").lastElementChild.textContent = t("whStart"); $("port").lastElementChild.textContent = t("whPort"); $("rock").lastElementChild.textContent = t("whRock");
+$("turns").replaceChildren(...[-5, -1, 1, 5].map(d => button((d > 0 ? "+" : "−") + Math.abs(d) + "°", () => { haptic("select"); turnTo(hdg + d); })));
+$("prev").setAttribute("aria-label", t("encPrev")); $("next").setAttribute("aria-label", t("encNext"));
+$("prev").onclick = () => { haptic("select"); scene(i - 1); }; $("next").onclick = () => { haptic("select"); scene(i + 1); };
+$("again").onclick = () => scene(i);
+theme();
+if (tg && tg.onEvent) tg.onEvent("themeChanged", theme);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", theme);
+scene(0);
+new ResizeObserver(draw).observe($("chart"));
+if (window.Sync && Sync.enabled) Sync.pull();
+</script>
+</body>
+</html>

@@ -182,6 +182,7 @@ jobs:
           node webapp/_encounters_check.mjs
           node webapp/_mob_check.mjs
           node webapp/_radio_check.mjs
+          node webapp/_where_check.mjs
           node webapp/_heatmap_check.mjs
           node webapp/_shapes_check.mjs
           node webapp/_sw_check.mjs
