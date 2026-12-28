@@ -117,7 +117,10 @@ cp -f "$SRC/lights.html"     "$DST/lights.html"   # бонус: огни суд�
 cp -f "$SRC/buoys.html"      "$DST/buoys.html"    # бонус: буи IALA (проблески)
 cp -f "$SRC/shapes.html"     "$DST/shapes.html"   # бонус: дневные знаки + флаги МСС
 cp -f "$SRC/audio.html"      "$DST/audio.html"    # аудио-повторение (Web Speech API)
-cp -f "$SRC/dock.html"       "$DST/dock.html"     # бонус: 2D-тренажёр швартовок
+mkdir -p "$DST/dock3d" "$DST/vendor/three"
+cp -f "$SRC/vendor/three/"*.js "$SRC/vendor/three/LICENSE" "$DST/vendor/three/"
+cp -f "$SRC/dock3d/"*.js "$DST/dock3d/"
+cp -f "$SRC/dock.html" "$DST/dock.html"          # тренажёр швартовок 2D / 3D
 cp -f "$SRC/cams.html"       "$DST/cams.html"     # BETA: веб-камеры (HLS gdansk.pl/TASK)
 cp -f "$SRC/sw.js"           "$DST/sw.js"          # PWA: офлайн-кэш (service worker)
 cp -f "$SRC/manifest.webmanifest" "$DST/manifest.webmanifest" # PWA-манифест
