@@ -179,6 +179,7 @@ jobs:
           node webapp/_migration_check.mjs
           node webapp/_mistakes_check.mjs
           node webapp/_buoys_check.mjs
+          node webapp/_encounters_check.mjs
           node webapp/_shapes_check.mjs
           node webapp/_sw_check.mjs
           node webapp/_dialogs_check.mjs
