@@ -37,7 +37,7 @@ from auth import InitDataError, verify_init_data
 from merge import merge_state
 
 SCHEMA_VERSION = 1
-MAX_BODY = 256 * 1024            # 256 КБ хватает на SRS+progress с запасом
+MAX_BODY = 512 * 1024            # 2000 записей FSRS + progress ≈ 270 КБ, с запасом
 DB_PATH = Path(os.environ.get("ISSA_API_DB", Path(__file__).resolve().parent / "state.db"))
 
 

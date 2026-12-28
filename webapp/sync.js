@@ -26,6 +26,7 @@
   var SRS_KEY = "issa_srs_v1";
   var PROG_KEY = "issa_progress_v1";
   var PL_PROG_KEY = "issa_pl_progress_v1";  // прогресс польских лицензий
+  var KEEPALIVE_MAX = 60 * 1024;          // лимит браузера 64 КБ, с запасом
   var API = "/api/state";                 // тот же домен, путь /api/* за Caddy
   var POST_DEBOUNCE_MS = 4000;
   // Лимит дней heatmap. ОБЯЗАН совпадать с MAX_HEATMAP_DAYS в api/merge.py
@@ -59,10 +60,20 @@
   function validSrs(s) {
     return !!s && num(s.box) !== null && num(s.due) !== null && s.box >= 0 && s.box <= 5;
   }
+  // Границы полей FSRS те же, что в merge.py; негодное поле отбрасываем,
+  // запись остаётся (srs.js достроит s/d из box).
   function normSrs(s) {
     var out = { box: s.box, due: s.due };
     var ts = num(s.ts);
     if (ts !== null && ts > 0 && ts <= MAX_TS_MS) out.ts = ts;
+    [["s", 0.001, 36500], ["d", 1, 10]].forEach(function (f) {
+      var v = num(s[f[0]]);
+      if (v !== null && v >= f[1] && v <= f[2]) out[f[0]] = Math.round(v * 1e4) / 1e4;
+    });
+    ["reps", "lapses"].forEach(function (k) {
+      var v = num(s[k]);
+      if (v !== null && v >= 0 && v <= 100000 && v === Math.floor(v)) out[k] = v;
+    });
     return out;
   }
   // Свежее ли y, чем x. Раньше побеждало «более выученное» (выше box) — из-за
@@ -168,6 +179,29 @@
   function localState() {
     return { srs: lsGet(SRS_KEY), progress: lsGet(PROG_KEY), pl_progress: lsGet(PL_PROG_KEY) };
   }
+  // Тело запроса и можно ли слать его с keepalive. Браузер отклоняет
+  // keepalive-запрос с телом больше 64 КБ — целиком и молча. Полный банк
+  // записей FSRS больше, поэтому крупное состояние шлём обычным запросом, а при
+  // закрытии страницы (closing) — самые свежие ответы: сервер сливает по
+  // записям, остальные доедут следующей отправкой.
+  function packPush(state, closing) {
+    var bytes = function (s) { return unescape(encodeURIComponent(s)).length; };
+    var body = JSON.stringify(state);
+    if (bytes(body) <= KEEPALIVE_MAX) return { body: body, keepalive: true };
+    if (!closing) return { body: body, keepalive: false };
+    var srs = state.srs || {}, cut = {};
+    var left = KEEPALIVE_MAX - bytes(JSON.stringify({ srs: {}, progress: state.progress,
+                                                      pl_progress: state.pl_progress }));
+    Object.keys(srs).sort(function (a, b) {
+      return ((srs[b] && srs[b].ts) || 0) - ((srs[a] && srs[a].ts) || 0);
+    }).some(function (k) {
+      left -= bytes(JSON.stringify(k) + JSON.stringify(srs[k])) + 2;   // «:» и «,»
+      if (left < 0) return true;
+      cut[k] = srs[k];
+    });
+    return { body: JSON.stringify({ srs: cut, progress: state.progress,
+                                    pl_progress: state.pl_progress }), keepalive: true };
+  }
   function applyMerged(state) {
     if (state.srs) lsSet(SRS_KEY, state.srs);
     if (state.progress) lsSet(PROG_KEY, state.progress);
@@ -206,15 +240,16 @@
     },
 
     // Отправить локальное состояние; сервер вернёт merged — применяем обратно.
-    push: function () {
+    push: function (closing) {
       if (!Sync.enabled) return Promise.resolve(false);
+      var req = packPush(localState(), closing === true);
       return global.fetch(API, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Init-Data": initData },
-        body: JSON.stringify(localState()),
+        body: req.body,
         // финальный push при сворачивании Mini App должен пережить выгрузку
         // страницы (иначе последние ответы не доедут до сервера)
-        keepalive: true,
+        keepalive: req.keepalive,
       })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) { if (j && j.state) mergeIntoLocal(j.state); return !!j; })
@@ -255,12 +290,12 @@
 
   // отправить накопленное при сворачивании/закрытии Mini App
   global.addEventListener("visibilitychange", function () {
-    if (global.document.visibilityState === "hidden") Sync.push();
+    if (global.document.visibilityState === "hidden") Sync.push(true);
   });
 
   global.Sync = Sync;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { mergeSrs: mergeSrs, mergeProgress: mergeProgress,
-                       mergePlProgress: mergePlProgress };
+                       mergePlProgress: mergePlProgress, packPush: packPush };
   }
 })(typeof window !== "undefined" ? window : globalThis);

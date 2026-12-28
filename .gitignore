@@ -21,6 +21,8 @@ __pycache__/
 *.pyc
 *.tmp
 _*.json
+# эталонные векторы FSRS нужны CI (webapp/_srs_check.mjs)
+!webapp/_fsrs_vectors.json
 _*.txt
 .venv/
 venv/

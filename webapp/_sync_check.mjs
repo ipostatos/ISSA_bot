@@ -8,7 +8,7 @@ const fake = { Telegram: { WebApp: { initData: "" } }, fetch: undefined,
   addEventListener: () => {}, document: {} };
 const mod = { exports: {} };
 new Function("window", "module", "globalThis", src)(fake, mod, fake);
-const { mergeSrs, mergeProgress, mergePlProgress } = mod.exports;
+const { mergeSrs, mergeProgress, mergePlProgress, packPush } = mod.exports;
 
 let fails = 0;
 const eq = (got, exp, msg) => {
@@ -102,6 +102,34 @@ eq(mergeProgress({}, { days: { "2026-06-22": 1e9 } }).days["2026-06-22"], 100000
    "progress: счётчик дня зажат сверху");
 eq(mergeProgress({}, { lastDay: "мусор" }).lastDay, undefined,
    "progress: lastDay не-дата игнорируется");
+
+// волна F: поля FSRS; те же случаи, что в api/test_api.py (паритет с merge.py)
+const full = { box: 3, due: 500, ts: 400, s: 4.1234, d: 5.5, reps: 3, lapses: 1 };
+const bare = { box: 3, due: 500, ts: 400 };
+eq(mergeSrs({}, { x: full }).x, full, "FSRS: поля пропущены");
+eq(mergeSrs({}, { x: { ...full, s: 0.0001, d: 11, reps: -1, lapses: 1.5 } }).x, bare,
+   "FSRS: поля вне границ отброшены, запись жива");
+eq(mergeSrs({}, { x: { ...full, s: NaN, d: true, reps: "3", lapses: null } }).x, bare,
+   "FSRS: NaN/bool/строка/null отброшены, запись жива");
+eq(mergeSrs({ x: full }, { x: { box: 2, due: 9, ts: 999 } }).x, { box: 2, due: 9, ts: 999 },
+   "FSRS: свежая запись старого клиента побеждает целиком");
+eq(mergeSrs({}, { x: { ...full, s: 1.123456789 } }).x.s, 1.1235, "FSRS: s/d округлены до 4 знаков");
+
+// Отправка: браузер отклоняет keepalive-запрос с телом больше 64 КБ, а полный
+// банк записей FSRS весит больше. Тогда шлём без keepalive, а при закрытии
+// страницы — самые свежие ответы (сервер сливает по записям).
+const LIMIT = 64 * 1024, size = b => new TextEncoder().encode(b).length;
+const bank = n => Object.fromEntries(Array.from({ length: n }, (_, i) =>
+  [`colreg-${i}`, { ...full, due: 1.8e12 + i, ts: 1.79e12 + i }]));
+const st = n => ({ srs: bank(n), progress: { goal: 20 }, pl_progress: {} });
+const small = packPush(st(50), true);
+eq([small.keepalive, JSON.parse(small.body)], [true, st(50)], "push: мало данных → всё с keepalive");
+const big = packPush(st(1000), false);
+eq([big.keepalive, size(big.body) > LIMIT, Object.keys(JSON.parse(big.body).srs).length], [false, true, 1000],
+   "push: много данных → всё, но без keepalive");
+const bye = packPush(st(1000), true), sent = JSON.parse(bye.body);
+eq([bye.keepalive, size(bye.body) < LIMIT, "colreg-999" in sent.srs, "colreg-0" in sent.srs, sent.progress.goal],
+   [true, true, true, false, 20], "push при закрытии: свежие ответы и прогресс влезают в лимит");
 
 if (fails) { console.log(`\nSYNC CHECK: ${fails} провал(ов)`); process.exit(1); }
 console.log("\nSYNC CHECK OK (JS-merge совпадает с серверным)");
