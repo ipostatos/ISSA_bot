@@ -1,6 +1,6 @@
-import { helm } from './helm.js?v=1'
+import { finishId } from './finish.js?v=1'
+import { helm } from './helm.js?v=2'
 import * as T from '../vendor/three/three.module.min.js'
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js'
 const V = T.Vector3
 export function random(seed = 200) {
   return () => {
@@ -10,6 +10,22 @@ export function random(seed = 200) {
 }
 const unit = new T.BoxGeometry(),
   up = new V(0, 1, 0)
+// Rounded surfaces only need positions and normals. A shared five-cell
+// grid keeps 216 vertices instead of expanding the 300 triangles to 900.
+// Batch.add copies each position immediately, so this template stays on CPU.
+const rounded = new T.BoxGeometry(1, 1, 1, 5, 5, 5)
+const corners = rounded.attributes.position.array.slice()
+const directions = rounded.attributes.normal
+for (let i = 0; i < directions.count; i++) {
+  const n = new V().fromArray(corners, 3 * i)
+  for (let axis = 0; axis < 3; axis++) {
+    const k = 3 * i + axis
+    corners[k] = Math.sign(corners[k])
+    n.setComponent(axis, n.getComponent(axis) - corners[k] * 0.1)
+  }
+  n.normalize()
+  directions.setXYZ(i, n.x, n.y, n.z)
+}
 const colors = new Map()
 const spheres = new Map()
 function rgb(color) {
@@ -18,7 +34,8 @@ function rgb(color) {
 }
 // Bake static parts together so each material needs just one draw.
 export class Batch {
-  constructor() {
+  constructor(coated = false) {
+    if (coated) this.finish = []
     this.indices = []
     this.pos = []
     this.col = []
@@ -39,7 +56,9 @@ export class Batch {
     if (geo.index) {
       for (const index of geo.index.array) this.indices.push(base + index)
     }
+    const id = this.finish && finishId(color)
     for (let j = 0; j < position.count; j++) {
+      if (this.finish) this.finish.push(id)
       if (!geo.index) this.indices.push(base + j)
       p.fromBufferAttribute(position, j).multiply(s).applyQuaternion(q)
       n.fromBufferAttribute(normal, j).divide(s).applyQuaternion(q).normalize()
@@ -52,15 +71,17 @@ export class Batch {
     this.add(unit, c, x, y, z, [w, h, l], ...rot)
   }
   round(c, x, y, z, w, h, l, r, ...rot) {
-    this.add(
-      new RoundedBoxGeometry(w, h, l, 2, r),
-      c,
-      x,
-      y,
-      z,
-      [1, 1, 1],
-      ...rot,
-    )
+    const radius = Math.min(r, w / 2, h / 2, l / 2)
+    const p = rounded.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      p.setXYZ(
+        i,
+        corners[3 * i] * (w / 2 - radius) + directions.getX(i) * radius,
+        corners[3 * i + 1] * (h / 2 - radius) + directions.getY(i) * radius,
+        corners[3 * i + 2] * (l / 2 - radius) + directions.getZ(i) * radius,
+      )
+    }
+    this.add(rounded, c, x, y, z, [1, 1, 1], ...rot)
   }
   cyl(c, x, y, z, rt, rb, h, k = 12) {
     this.add(new T.CylinderGeometry(rt, rb, h, k), c, x, y, z)
@@ -98,11 +119,14 @@ export class Batch {
       this.pos.push(...p)
       this.norm.push(n.x, n.y, n.z)
       this.col.push(f.r, f.g, f.b)
+      if (this.finish) this.finish.push(finishId(c))
     }
   }
   build(opts = {}) {
     const geo = new T.BufferGeometry()
     geo.setIndex(this.indices)
+    if (this.finish)
+      geo.setAttribute('finishId', new T.Uint8BufferAttribute(this.finish, 1))
     for (const [name, data] of Object.entries({
       position: this.pos,
       normal: this.norm,
@@ -126,6 +150,7 @@ const rubber = 0x17202b,
   white = 0xfaf9ef,
   trim = 0x006f71,
   steel = 0xa7b4bd,
+  spar = 0xb4bec5, // painted aluminium masts, deliberately without a finish
   glass = 0x10283b,
   teak = 0xc08a55
 const stations = [
@@ -151,10 +176,26 @@ function beam(z) {
   }
   return 1.54
 }
+// A flaked line on a bench, clear of the working area around the wheel.
+function coil(b, x, y, z) {
+  for (let turn = 0; turn < 5; turn++) {
+    b.add(
+      new T.TorusGeometry(0.065 + turn * 0.019, 0.0095, 5, 21),
+      turn % 2 ? 0xf9e9c2 : 0xe5cc97,
+      x,
+      y,
+      z,
+      [1, 1.43, 1],
+      -Math.PI / 2,
+    )
+  }
+  b.rod(0xe5cc97, [x - 0.15, y, z], [x - 0.15, y, z + 0.23], 0.009)
+}
+
 export function yacht(detail = true, stripe = trim) {
   const group = new T.Group(),
-    b = new Batch(),
-    m = new Batch(),
+    b = new Batch(detail),
+    m = new Batch(detail),
     rng = random()
   const bands = [
     [-0.62, 0.65, 0x293d49],
@@ -289,13 +330,34 @@ export function yacht(detail = true, stripe = trim) {
       [s * 1.26, 1.89, 4.08],
     ]) {
       m.cyl(steel, x, y + 0.095, z, 0.092, 0.145, 0.19)
-      b.cyl(glass, x, y + 0.198, z, 0.127, 0.127, 0.063)
+      b.cyl(rubber, x, y + 0.198, z, 0.127, 0.127, 0.063)
       m.cyl(steel, x, y + 0.23, z, 0.07, 0.07, 0.019)
     }
     b.round(white, s * 1.03, 1.34, 5.447, 0.84, 0.38, 0.288, 0.065)
     b.box(teak, s * 1.03, 1.54, 5.447, 0.796, 0.035, 0.267)
     m.rod(steel, [s * 1.5, 1.84, 5.55], [s * 0.64, 1.84, 5.55], 0.024)
     m.rod(steel, [s * 0.64, 1.16, 5.55], [s * 0.64, 1.84, 5.55], 0.023)
+  }
+  if (detail) {
+    coil(b, -0.94, 1.666, 2.38)
+    for (const sign of [-1, 1]) {
+      // Companionway runners, grab handles and the edges of the side lights.
+      const x = sign * 0.436
+      m.rod(steel, [x, 1.2, 1.856], [x, 1.936, 1.856], 0.016)
+      for (const dz of [-1.23, 0.51, 1.338])
+        m.box(rubber, sign * 1.243, 1.632, dz, 0.02, 0.254, 0.038)
+      for (let k = 0; k < 3; k++) {
+        const cx = sign * (0.552 + k * 0.074)
+        b.rod(
+          [0x30628a, 0xe0c490, 0xd05336][k],
+          [cx, 2.007, -0.48],
+          [cx, 2.008, 1.56],
+          0.012,
+        )
+        b.box(rubber, cx, 2.031, 1.45, 0.052, 0.054, 0.21)
+      }
+    }
+    m.rod(steel, [-0.288, 1.83, 1.885], [0.288, 1.83, 1.885], 0.017)
   }
   b.round(white, 0, 0.265, 5.82, 2.96, 0.14, 0.49, 0.068)
   for (let i = 0; i < 5; i++)
@@ -310,7 +372,7 @@ export function yacht(detail = true, stripe = trim) {
       0.021,
     )
   // Spars, spreaders, stays, running rigging and mainsail cover.
-  m.cyl(0xd6d9db, 0, 8.35, -0.65, 0.067, 0.111, 12.85)
+  m.cyl(spar, 0, 8.35, -0.65, 0.067, 0.111, 12.85)
   for (const h of [6.8, 10.8]) {
     const w = h === 6.8 ? 1.56 : 1.12
     m.rod(steel, [-w, h, -0.65], [w, h, -0.65], 0.033)
@@ -402,7 +464,7 @@ export function visitor(stripe) {
   b.box(glass, 0, 1.61, -0.41, 2.34, 0.34, 3.86)
   b.box(white, 0, 1.82, -0.41, 2.35, 0.17, 3.92)
   b.box(glass, 0, 1.91, 0.54, 0.75, 0.05, 0.5)
-  b.cyl(steel, 0, 8.17, -0.54, 0.069, 0.112, 12.63, 6)
+  b.cyl(spar, 0, 8.17, -0.54, 0.069, 0.112, 12.63, 6)
   b.rod(steel, [-1.42, 7, 0], [1.42, 7, 0], 0.034, 4)
   b.rod(white, [0, 1.15, -5.64], [0, 14.37, -0.54], 0.047, 4)
   b.rod(stripe, [0, 3.14, -0.54], [0, 3.14, 3.23], 0.223, 8)
@@ -412,7 +474,7 @@ export function visitor(stripe) {
 // Motor launch and sailing catamaran. Local bow points along -Z.
 // Hull beam and length come directly from the simulation.
 function launch(hull, colour) {
-  const b = new Batch(),
+  const b = new Batch(true),
     twin = hull.twin,
     L = hull.L,
     B = hull.B
@@ -601,7 +663,15 @@ function launch(hull, colour) {
       b.rod(steel, [s * 2.99, 1.41, 1], [0, 15, -0.88], 0.017)
       b.rod(steel, [s * 2.32, 1.32, 4.88], [0, 15, -0.88], 0.013)
     }
-    b.cyl(steel, 0, 8.94, -0.88, 0.071, 0.11, 12.16)
+    coil(b, -1.62, 1.951, 4.22)
+    for (const s of [-1, 1]) {
+      const x = s * 2.56
+      b.rod(steel, [x, 1.32, 4.87], [x, 1.94, 4.87], 0.021)
+      b.rod(steel, [x, 1.94, 4.87], [s * 3.052, 1.89, 4.945], 0.022)
+      b.rod(steel, [s * 1.02, 1.33, 4.69], [s * 1.02, 1.95, 4.69], 0.023)
+      b.rod(steel, [s * 1.02, 1.95, 4.69], [x, 1.94, 4.87], 0.02)
+    }
+    b.cyl(spar, 0, 8.94, -0.88, 0.071, 0.11, 12.16)
     b.rod(white, [0, 1.3, -5.22], [0, 15, -0.88], 0.043)
     b.rod(steel, [0, 3.535, -0.88], [0, 3.535, 3.72], 0.068, 10)
     b.round(colour, 0, 3.79, 1.42, 0.396, 0.421, 4.6, 0.184)
@@ -645,7 +715,12 @@ function launch(hull, colour) {
     b.round(white, 0, 1.308, -0.06, 2.26, 0.68, 0.58, 0.13)
     // Open centre passage and framed wrap-around windshields.
     for (const sign of [-1, 1]) {
-      b.box(0x467c94, sign * 0.635, 1.89, -0.21, 0.85, 0.62, 0.034, 0.38)
+      b.rod(
+        steel,
+        [sign * 0.211, 1.605, -0.322],
+        [sign * 1.056, 1.605, -0.322],
+        0.019,
+      )
       for (const edge of [0.211, 1.056])
         b.rod(
           steel,
@@ -721,7 +796,28 @@ function launch(hull, colour) {
   }
   for (let i = 0; i < 3; i++)
     b.box(steel, lx, ly - 0.172 * i, lz, 0.34, 0.032, 0.05)
-  return b.build()
+  const result = b.build()
+  if (hull.vector) {
+    const glass = new Batch(true)
+    for (const s of [-1, 1]) {
+      glass.face(
+        0x467c94,
+        [s * 0.211, 1.605, -0.322],
+        [s * 1.056, 1.605, -0.322],
+        [s * 1.056, 2.182, -0.087],
+        [s * 0.211, 2.182, -0.087],
+      )
+    }
+    const screen = glass.build({
+      transparent: true,
+      opacity: 0.43,
+      depthWrite: false,
+      forceSinglePass: true,
+    })
+    screen.castShadow = false
+    result.add(screen)
+  }
+  return result
 }
 
 // Positive rudder moves the trailing edge to starboard. The motor launch
@@ -729,15 +825,15 @@ function launch(hull, colour) {
 function steeringGear(boat, hull, colour) {
   const gear = []
   for (const x of hull.twin ? [-2.525, 2.525] : [0]) {
-    const b = new Batch()
+    const b = new Batch(true)
     if (hull.vector) {
-      b.round(glass, 0, 0.984, 0.201, 0.616, 0.795, 0.67, 0.136)
+      b.round(0x162938, 0, 0.984, 0.201, 0.616, 0.795, 0.67, 0.136)
       b.round(colour, 0, 1.106, 0.201, 0.622, 0.073, 0.676, 0.03)
       b.round(0x2a3c4a, 0, 1.349, 0.192, 0.503, 0.084, 0.545, 0.04)
       for (let i = 0; i < 3; i++)
         b.box(rubber, 0, 1.199 + i * 0.031, 0.534, 0.303, 0.019, 0.022)
       b.rod(steel, [0, 0.78, 0.208], [0, -0.254, 0.255], 0.158, 10, 0.087)
-      b.box(glass, 0, -0.147, 0.233, 0.33, 0.043, 0.464)
+      b.box(rubber, 0, -0.147, 0.233, 0.33, 0.043, 0.464)
       b.rod(steel, [0, -0.28, 0.05], [0, -0.28, 0.454], 0.078, 12)
       for (let i = 0; i < 3; i++) {
         const a = (i * 2 * Math.PI) / 3
@@ -811,17 +907,23 @@ function rigFenders(boat, hull) {
   const b = new Batch()
   const top = hull.twin ? 1.89 : hull.vector ? 1.56 : 1.84
   const dark = 0x153753
-  b.cyl(white, 0, 0, 0, 1, 1, 0.5)
+  b.cyl(0xfaf5e9, 0, 0, 0, 1, 1, 0.5)
+  for (const s of [-1, 1]) {
+    b.cyl(0x315271, 0, s * 0.233, 0, 1.006, 1.006, 0.018)
+    b.cyl(0xc3cecf, 0, s * 0.198, 0, 1.004, 1.004, 0.012)
+  }
   for (const sign of [-1, 1]) {
     b.ball(white, 0, sign * 0.25, 0, 1, 0.12, 1)
     b.cyl(dark, 0, sign * 0.337, 0, 0.68, 0.68, 0.052)
     b.ball(dark, 0, sign * 0.37, 0, 0.41, 0.06, 0.41)
   }
-  b.rod(0xe9dec6, [0, 0.39, 0], [-1.6, top - 0.65, 0], 0.026)
+  // The instance compresses sideways. Compensate for its narrow X/Z
+  // scale to keep the tether thick enough to be visible from the helm.
+  b.rod(0xe9dec6, [0, 0.39, 0], [-1.6, top - 0.65, 0], 0.054)
   const part = b.build()
   const rack = new T.InstancedMesh(part.geometry, part.material, 8)
   rack.frustumCulled = false
-  rack.receiveShadow = true
+  rack.receiveShadow = rack.castShadow = true
   rack.instanceMatrix.setUsage(T.DynamicDrawUsage)
   boat.add(rack)
   const item = new T.Object3D()

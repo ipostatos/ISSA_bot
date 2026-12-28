@@ -1,6 +1,7 @@
+import { coastline } from './coast.js?v=1'
 import { cleats } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
-import { Batch, random, visitor } from './model.js?v=3'
+import { Batch, random, visitor } from './model.js?v=4'
 
 // Soft halos share one tiny texture and one draw per group of lamps.
 function halos() {
@@ -165,9 +166,9 @@ export function harbor(sc, lights, eco = false) {
   if (lights) world.add(glow(lampPositions, 4.5, 0xffc880))
   world.add(b.build())
   const coastMesh = new Batch()
+  const detail = eco ? null : coastline(random(571), lights)
   function tree(x, y, z, size) {
-    if (!eco)
-      far.cyl(0x694633, x, y + size * 0.22, z, 0.12, 0.17, size * 0.5, 5)
+    if (detail) return detail.tree(x, y, z, size)
     if (rng() < 0.5)
       far.ball(
         pick([0x23412c, 0x294838, 0x345031]),
@@ -218,6 +219,11 @@ export function harbor(sc, lights, eco = false) {
       )
     }
     if (!eco) far.box(wall, x + w * 0.29, top + 1, z, 0.59, 2, 0.56)
+    if (detail) {
+      far.box(0x9b775e, x, top - 0.24, z, w + 0.14, 0.19, l + 0.14)
+      far.box(0xab9678, x, y + 0.31, z, w + 0.08, 0.62, l + 0.08)
+      return detail.facade(x, y, z, w, h, l)
+    }
     const dark = pick([0x254942, 0x293d49, 0x4c5754])
     function pane(x, y, z, dx, dz) {
       const on = lights && windowSeed() < 0.41
@@ -229,14 +235,6 @@ export function harbor(sc, lights, eco = false) {
         [x + dx, y + 0.81, z + dz],
         [x - dx, y + 0.81, z - dz],
       )
-      if (!eco)
-        far.face(
-          0xfff0ce,
-          [x - dx, y - 0.84, z - dz],
-          [x + dx, y - 0.84, z + dz],
-          [x + dx, y - 0.95, z + dz],
-          [x - dx, y - 0.95, z - dz],
-        )
     }
     for (let j = 0; j < Math.floor(h / 2.75); j++) {
       for (let i = -1; i <= 1; i++)
@@ -380,7 +378,7 @@ export function harbor(sc, lights, eco = false) {
           rng() * 2 +
           j * 6) *
         (1 - 0.8 * Math.pow(Math.max(0, Math.cos(a + 0.12)), 60))
-      const col = [0x526c54, 0x437078, 0x537a92][j]
+      const col = [0x30504a, 0x345570, 0x354968][j]
       const row = []
       for (let k = 0; k <= 8; k++) {
         const rr = r + k * 7 + rng() * 4
@@ -399,6 +397,7 @@ export function harbor(sc, lights, eco = false) {
   backdrop.receiveShadow = false
   const shore = new T.Group()
   shore.add(coastMesh.build(), backdrop)
+  if (detail) shore.add(detail.build())
   if (lights) {
     const windows = lit.build()
     windows.material.dispose()

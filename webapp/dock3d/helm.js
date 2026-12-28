@@ -282,7 +282,7 @@ function arm(Batch, body, side, station) {
 }
 
 function wheel(Batch, r, power) {
-  const b = new Batch(),
+  const b = new Batch(true),
     grip = power ? 0.024 : 0.022
   b.add(new T.TorusGeometry(r, grip, 9, 64), rubber, 0, 0, 0)
   b.add(new T.TorusGeometry(r - grip * 0.86, 0.005, 5, 56), steel, 0, 0, 0.01)
@@ -421,7 +421,7 @@ export function helm(boat, hull, Batch, colour) {
   const st = station(hull),
     { x, z, deck, height, r, tilt } = st
   const y = deck + height
-  const b = new Batch(),
+  const b = new Batch(true),
     wheels = [],
     grips = []
   const power = hull.vector,
@@ -529,7 +529,7 @@ export function helm(boat, hull, Batch, colour) {
     0.04,
   )
   for (const offset of twin ? [-0.046, 0.046] : [0]) {
-    const handle = new Batch()
+    const handle = new Batch(true)
     handle.rod(silver, [0, 0, 0], [0, 0.175, 0], 0.016, 9)
     handle.rod(rubber, [-0.038, 0.169, 0], [0.038, 0.169, 0], 0.033, 12)
     handle.rod(colour, [-0.039, 0.169, 0], [-0.038, 0.169, 0], 0.019, 9)

@@ -502,3 +502,21 @@ try {
 console.log(
   'dock OK: штурвалы, хват рук, перекладка руля, рычаги и приборы всех трёх судов.',
 )
+
+// Модули dock3d: одна версия ?v= на файл у всех, кто его импортирует (иначе
+// браузер загрузит две копии или старую из кэша), и каждый есть в смоуке деплоя.
+{
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const dir = new URL('./dock3d/', import.meta.url)
+  const smoke = readFileSync(new URL('../deploy/smoke.sh', import.meta.url), 'utf8')
+  const seen = new Map()
+  for (const file of readdirSync(dir)) {
+    assert.ok(smoke.includes('dock3d/' + file), 'нет в deploy/smoke.sh: ' + file)
+    const text = readFileSync(new URL(file, dir), 'utf8')
+    for (const [, name, v = ''] of text.matchAll(/['"]\.\/(\w+\.js)(\?v=\d+)?['"]/g)) {
+      assert.equal(seen.get(name) ?? v, v, file + ': другая версия ' + name)
+      seen.set(name, v)
+    }
+  }
+  console.log('dock OK: версии модулей 3D совпадают, все файлы в смоуке деплоя.')
+}
