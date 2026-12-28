@@ -1,5 +1,6 @@
 // Проверяем настоящую физику тренажёра без Telegram, DOM или GPU.
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { pageCode } from './_page_code.mjs'
 import {
   adjust,
@@ -19,6 +20,7 @@ import { Batch, vessel } from './dock3d/model.js'
 import { Vector3 } from './vendor/three/three.module.min.js'
 import { atmosphere } from './dock3d/sea.js'
 
+const BOAT = createRequire(import.meta.url)('./boat.js')
 const cfg = { windKn: 0, windDir: 0, curKn: 0, curDir: 0, wx: 'clear' }
 let results = 0
 const { newSim, step } = pageCode(
@@ -27,9 +29,7 @@ const { newSim, step } = pageCode(
     'HULLS',
     'buildScenario',
     'newSim',
-    'blowVec',
     'step',
-    'thrustOf',
     'hullPoly',
     'worldPoly',
     'hullSamples',
@@ -44,6 +44,7 @@ const { newSim, step } = pageCode(
   {
     DEG: Math.PI / 180,
     KN: 0.5144,
+    BOAT,
     cfg,
     dockView: { loads },
     hap: () => {},
