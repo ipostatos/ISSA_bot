@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title data-i18n="radTitle">Вызов по рации</title>
+<link rel="stylesheet" href="theme.css?v=4">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="nav.js?v=4"></script>
+<script src="i18n.dict.js?v=9"></script>
+<script src="i18n.js?v=3"></script>
+<script src="migration.js?v=3"></script>
+<script src="srs.js?v=4"></script>
+<script src="progress.js?v=3"></script>
+<script src="mistakes.js?v=3"></script>
+<script src="sync.js?v=4"></script>
+<script src="icons.js?v=3"></script>
+<script src="radio_data.js?v=1"></script>
+<style>
+  :root{ --lcd:#0c1a12; --ink:#a6f0b4; --ink2:#7cbf8a; --red:#c93328; --hold:#7d1a13 }
+  .lite{ --lcd:#d9e6c9; --ink:#1d2a14; --ink2:#44563a; --red:#c0271d; --hold:#8c1610 }
+  body{ padding:6px 14px calc(16px + env(safe-area-inset-bottom)) }
+  button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation }
+  button:focus-visible{ outline:3px solid var(--accent); outline-offset:2px }
+  header{ display:flex; align-items:center; margin:0 -8px 6px }
+  header > div{ flex:1; text-align:center; min-width:0 }
+  h1{ font-size:17px; line-height:1.2; margin:0; font-weight:700 }
+  .phase{ font-size:13px; line-height:1.3; color:var(--hint) }
+  .arrow{ width:44px; height:44px; border:0; background:none; display:grid; place-items:center }
+  .arrow path{ fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round }
+  .lcd{ display:flex; align-items:center; gap:16px; padding:10px 16px; border-radius:14px; border:1px solid var(--border); background:var(--lcd); color:var(--ink) }
+  .ch{ text-align:center } .ch b{ display:block; font-size:42px; line-height:1; font-variant-numeric:tabular-nums }
+  .ch span{ display:block; margin-top:4px; font-size:12px; color:var(--ink2); white-space:nowrap }
+  .boat{ font-size:14px; line-height:1.42; font-variant-numeric:tabular-nums; min-width:0 }
+  .scene{ font-size:17px; line-height:1.4; margin:12px 0 0 }
+  .log{ list-style:none; margin:8px 0 0; padding:0 }
+  .log li{ display:flex; align-items:center; gap:8px; min-height:27px; padding:3px 0; border-bottom:1px solid var(--border); font-size:13px; line-height:1.2 }
+  .log i{ font-style:normal; width:12px; color:var(--hint); font-size:12px } .log b{ flex:1; min-width:0; font-weight:600 } .log span{ color:var(--hint) }
+  .heard{ margin:12px 0 0; padding:13px 16px; border-radius:14px; background:var(--lcd); color:var(--ink); font-size:16px; line-height:1.4; font-weight:600 }
+  h2{ font-size:17px; line-height:1.3; margin:12px 0 0; font-weight:700 }
+  .note{ font-size:14px; line-height:1.4; margin:4px 0 0; opacity:.85 }
+  .opts{ display:grid; gap:8px; margin-top:10px }
+  .opts.two{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+  .opt{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:52px; padding:7px 14px; text-align:left;
+    border:1px solid var(--border); border-radius:12px; background:var(--card); font-size:15px; line-height:1.25 }
+  .opt span{ min-width:0; overflow-wrap:anywhere } .opt span + span{ font-size:14px; color:var(--hint) }
+  .sig .opt span:first-child{ font-size:17px; font-weight:700 }
+  .two .opt{ min-height:48px; padding:6px 10px; font-size:13px; line-height:1.2; font-weight:600 }
+  .opt:disabled{ opacity:.35; cursor:default }
+  .dsc{ display:grid; gap:10px; margin-top:10px }
+  .dsc button{ border:0; border-radius:16px; line-height:1.3 } .dsc b, .dsc small{ position:relative; display:block } .dsc small{ font-size:14px }
+  #distress{ position:relative; overflow:hidden; min-height:100px; background:var(--red); color:#fff; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+  #distress b{ font-size:22px } #fill{ position:absolute; inset:0 auto 0 0; width:0; background:var(--hold) }
+  #urgency{ min-height:62px; background:var(--card); border:1px solid var(--border) } #urgency small{ color:var(--hint) }
+  .play{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:46px; margin-top:10px; border:1px solid var(--border); border-radius:12px; background:none; font-size:15px; font-weight:600 }
+  .play svg{ width:18px; height:18px }
+  #main{ min-height:50px; margin-top:12px }
+  .again{ display:block; width:100%; min-height:44px; margin-top:4px; border:0; background:none; color:var(--accent); font-size:15px }
+  .saved{ font-size:13px; line-height:1.4; color:var(--hint); margin:10px 0 0 }
+  .foot{ margin-top:16px }
+  /* во время сборки вызова на телефоне важнее строки, чем экран рации: координаты есть на кнопке */
+  @media (max-width:719px) and (orientation:portrait){ .building .lcd{ display:none } }
+  @media (min-width:720px) and (min-height:700px){
+    .lcd{ padding:20px 28px; gap:28px } .ch b{ font-size:64px } .boat{ font-size:18px } .scene{ font-size:21px; margin-top:20px }
+    h2{ font-size:20px; margin-top:20px } .log li{ min-height:40px; font-size:16px } .heard{ font-size:19px }
+    .two .opt{ min-height:60px; font-size:15px } .opt{ min-height:60px; font-size:17px }
+  }
+  @media (min-width:720px) and (orientation:landscape){
+    main{ display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,1fr); gap:24px; align-items:start }
+    .panel h2{ margin-top:0 } .scene{ margin-top:14px }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button class="arrow" id="prev" type="button"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div><h1 data-i18n="radTitle"></h1><div class="phase" id="phase"></div></div>
+  <button class="arrow" id="next" type="button"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</header>
+<main id="page">
+  <div>
+    <div class="lcd"><div class="ch"><b>16</b><span id="mode"></span></div><div class="boat"><b id="ship"></b><div id="mmsi"></div><div id="pos"></div><div id="crew"></div></div></div>
+    <p class="scene" id="scene"></p>
+    <ol class="log" id="log"></ol>
+    <p class="heard" id="heard" lang="en"></p>
+  </div>
+  <div class="panel">
+    <div aria-live="polite"><h2 id="title"></h2><p class="note" id="note"></p></div>
+    <button class="play" id="play" type="button"><span id="playIc" aria-hidden="true"></span><span id="playT"></span></button>
+    <div class="opts" id="opts"></div>
+    <div class="dsc" id="dsc">
+      <button id="distress" type="button"><span id="fill" aria-hidden="true"></span><b id="holdT">DISTRESS</b><small data-i18n="radHold"></small></button>
+      <button id="urgency" type="button"><b>ALL SHIPS, URGENCY</b><small data-i18n="radUrgency"></small></button>
+    </div>
+    <button class="btn" id="main" type="button"></button>
+    <button class="again" id="again" type="button" data-i18n="mobAgain"></button>
+    <p class="saved" id="saved" data-i18n="radSaved"></p>
+    <p class="foot" id="foot" data-i18n="radFoot"></p>
+  </div>
+</main>
+<script>
+"use strict";
+const R = window.RADIO, tg = window.Telegram && window.Telegram.WebApp;
+const $ = id => document.getElementById(id), t = (k, v) => I18N.t(k, v);
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+const shuffle = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
+
+// step: signal → dsc → build → air (0: тишина, 1: ответ берега) → end
+let i = 0, step, said, air, errs, say, chips, answers, t0 = 0, raf = 0;
+const sc = () => R.SCENES[i], may = () => sc().sig === "MAYDAY";
+const graded = new Set();          // засчитываем только первую попытку за заход
+function grade(qid, ok){
+  if (graded.has(qid)) return;
+  graded.add(qid);
+  if (window.SRS) SRS.grade(qid, ok);
+  if (window.Mistakes) Mistakes.record(qid, ok);
+  if (window.Progress) Progress.recordAnswer();
+  if (window.Sync) Sync.schedulePush();
+}
+
+function scene(k){
+  i = (k + R.SCENES.length) % R.SCENES.length;
+  said = []; air = 0; errs = 0; chips = shuffle([...R.parts(sc()), { id: "out", t: "OUT" }]); answers = R.AIR.map(a => shuffle(a.a));
+  go("signal");
+}
+function go(next){ letGo(); hush(); step = next; say = ""; panel(); }
+function bad(text){ errs++; say = text; haptic("error"); panel(); }
+
+function signal(s){
+  const e = R.wrongSignal(sc(), s);
+  grade(sc().q, !e);
+  if (e) return bad(e);
+  haptic("light"); go("dsc");
+}
+
+/* DISTRESS: держать три секунды. Палец, пробел или Enter */
+function letGo(){ cancelAnimationFrame(raf); t0 = 0; $("fill").style.width = "0"; $("holdT").textContent = "DISTRESS"; }
+function press(){
+  if (step !== "dsc" || t0) return;
+  t0 = performance.now(); haptic("light"); $("holdT").textContent = t("radHolding");
+  const frame = () => {
+    const k = (performance.now() - t0) / R.HOLD;
+    $("fill").style.width = Math.min(100, k * 100) + "%";
+    if (k < 1){ raf = requestAnimationFrame(frame); return; }
+    letGo();
+    if (!may()) return bad(R.BAD.falseAlert);
+    grade(R.DSC_Q, true); haptic("success"); go("build");
+  };
+  raf = requestAnimationFrame(frame);
+}
+function release(){ if (!t0) return; letGo(); say = t("radEarly"); haptic("rigid"); panel(); }
+function urgency(){
+  if (t0) return;
+  if (!may()){ haptic("light"); return go("build"); }
+  grade(R.DSC_Q, false); bad(R.BAD.urgency);
+}
+
+function tap(id){
+  const list = R.parts(sc());
+  if (id === "out"){ grade(R.OUT_Q, false); return bad(R.BAD.out); }
+  if (!R.canSay(list, said, id)){ if (may()) grade(R.ORDER_Q, false); return bad(R.HINT[R.need(list, said).id]); }
+  said.push(id); say = ""; haptic("light");
+  if (said.length === list.length){ grade(R.OUT_Q, true); if (may()) grade(R.ORDER_Q, true); haptic("success"); }
+  panel();
+}
+function answer(a){
+  if (air) grade(R.AGAIN_Q, !!a.ok);
+  if (!a.ok) return bad(a.e);
+  haptic("success");
+  if (air) return go("end");
+  air = 1; say = ""; panel();
+}
+
+/* озвучка только по кнопке; текст всегда на экране */
+const voice = new Audio(); voice.preload = "none";
+function hush(){ voice.pause(); voice.removeAttribute("src"); playing(false); }
+function playing(on){ $("playIc").innerHTML = Icons.svg(on ? "pause" : "volume-2"); $("playT").textContent = t(on ? "radStop" : step === "end" ? "radPlayCall" : "radPlayReply"); }
+function play(){
+  if (voice.hasAttribute("src")) return hush();
+  voice.src = "radio/" + (step === "end" ? R.callFile(i) : R.replyFile(sc())) + ".mp3?v=1";
+  playing(true);
+  voice.play().catch(e => { if (e.name !== "AbortError"){ hush(); say = t("radNoSound"); panel(); } });
+}
+voice.onended = hush;
+
+function button(txt, go, sub, off){
+  const b = document.createElement("button"), s = document.createElement("span");
+  b.type = "button"; b.className = "opt"; s.textContent = txt; b.append(s); b.disabled = !!off; b.onclick = go;
+  if (sub){ const r = document.createElement("span"); r.textContent = sub; b.append(r); }
+  return b;
+}
+function panel(){
+  const list = R.parts(sc()), done = said.length === list.length, build = step === "build", end = step === "end";
+  $("phase").textContent = t("encCount", { i: i + 1, n: R.SCENES.length }) + " · " + t({ signal: "radP1", dsc: "radP2", build: "radP3", air: "radP4", end: "mobP4" }[step]);
+  $("page").classList.toggle("building", build);
+  $("mode").textContent = (build ? "TX" : step === "air" || end ? "RX" : "DSC") + " 25 W";
+  $("scene").textContent = sc().text; show("scene", step === "signal" || step === "dsc");
+  show("log", build || end);
+  $("log").replaceChildren(...list.map((p, k) => {
+    const q = list.find(x => x.id === said[k]), li = document.createElement("li"), n = document.createElement("i"), b = document.createElement("b"), r = document.createElement("span");
+    n.textContent = k + 1; b.textContent = q ? q.t : ""; r.textContent = q ? q.r : ""; li.append(n, b, r); return li;
+  }));
+  const heard = step === "air" && air === 1;
+  $("heard").textContent = R.reply(sc()); show("heard", heard); show("play", heard || end); if (!voice.hasAttribute("src")) playing(false);
+  $("title").textContent = step === "air" ? R.AIR[air].q : t({ signal: "radWhichSignal", dsc: "radWhichBtn", build: done ? "radReady" : "radSpeak", end: "radDone" }[step]);
+  const note = end ? t("radWhy", { s: sc().sig }) + " " + sc().why + " " + (errs ? t("radErrs", { n: errs }) : t("radClean")) : say;
+  $("note").textContent = say && end ? say + " " + note : note; show("note", !!note);
+  let opts = [];
+  if (step === "signal") opts = R.SIGNALS.map(([s, sub]) => button(s, () => signal(s), sub));
+  if (build && !done) opts = chips.map(p => button(p.t, () => tap(p.id), "", said.includes(p.id)));
+  if (step === "air") opts = answers[air].map(a => button(a.t, () => answer(a)));
+  const keep = [...$("opts").children].indexOf(document.activeElement);
+  $("opts").replaceChildren(...opts); $("opts").className = "opts" + (build ? " two" : step === "signal" ? " sig" : "");
+  if (keep >= 0 && opts[keep]) opts[keep].focus({ preventScroll: true });
+  show("opts", opts.length > 0); show("dsc", step === "dsc");
+  show("main", end || (build && done));
+  $("main").textContent = end ? t(i === R.SCENES.length - 1 ? "encFirst" : "encGo") : t("radListen");
+  $("main").onclick = end ? () => scene(i + 1) : () => go("air");
+  show("again", end); show("saved", end); show("foot", step === "signal" || step === "dsc" || end);
+}
+
+function theme(){
+  // вне Telegram SDK всегда отвечает «light», поэтому там слушаем систему
+  const inTg = tg && tg.initData, lite = inTg ? tg.colorScheme === "light" : matchMedia("(prefers-color-scheme: light)").matches;
+  document.documentElement.classList.toggle("lite", lite);
+}
+$("ship").textContent = R.YACHT; $("mmsi").textContent = "MMSI " + R.MMSI; $("pos").textContent = R.POS; $("crew").textContent = t("radCrew", { n: R.CREW });
+$("prev").setAttribute("aria-label", t("encPrev")); $("next").setAttribute("aria-label", t("encNext"));
+$("prev").onclick = () => { haptic("select"); scene(i - 1); }; $("next").onclick = () => { haptic("select"); scene(i + 1); };
+$("again").onclick = () => scene(i); $("play").onclick = play; $("urgency").onclick = urgency;
+const D = $("distress");
+D.onpointerdown = e => { if (e.button) return; D.setPointerCapture(e.pointerId); press(); };
+D.onpointerup = D.onpointercancel = D.onlostpointercapture = D.onblur = release;
+D.oncontextmenu = e => e.preventDefault();
+D.onkeydown = e => { if (e.key === " " || e.key === "Enter"){ e.preventDefault(); press(); } };
+D.onkeyup = release;
+document.addEventListener("visibilitychange", () => { if (document.hidden){ release(); hush(); } });
+theme();
+if (tg && tg.onEvent) tg.onEvent("themeChanged", theme);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", theme);
+scene(0);
+if (window.Sync && Sync.enabled) Sync.pull();
+</script>
+</body>
+</html>

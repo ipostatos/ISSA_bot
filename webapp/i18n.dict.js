@@ -387,6 +387,35 @@
     mobErrs:       { ru: "Опасных решений: {n}", pl: "Niebezpieczne decyzje: {n}", ua: "Небезпечних рішень: {n}", en: "Dangerous choices: {n}" },
     mobFoot:       { ru: "Учебная модель без волны. Не заменяет тренировку на воде.", pl: "Model szkoleniowy bez fali. Nie zastępuje treningu na wodzie.", ua: "Навчальна модель без хвилі. Не замінює тренування на воді.", en: "Training model without waves. Not a substitute for practice afloat." },
 
+    /* ── radio.html — вызов по рации. Сцены, подсказки и ответы из radio_data.js
+       остаются на русском, сам вызов на английском ── */
+    cRadD:         { ru: "MAYDAY и PAN-PAN · с озвучкой", pl: "MAYDAY i PAN-PAN · z głosem", ua: "MAYDAY і PAN-PAN · з озвученням", en: "MAYDAY and PAN-PAN · with audio" },
+    radTitle:      { ru: "Вызов по рации", pl: "Wezwanie przez radio", ua: "Виклик по рації", en: "Radio call" },
+    radP1:         { ru: "Сигнал", pl: "Sygnał", ua: "Сигнал", en: "Signal" },
+    radP2:         { ru: "Кнопка на рации", pl: "Przycisk na radiu", ua: "Кнопка на рації", en: "Button on the radio" },
+    radP3:         { ru: "Вызов голосом", pl: "Wezwanie głosem", ua: "Виклик голосом", en: "Voice call" },
+    radP4:         { ru: "Ответ", pl: "Odpowiedź", ua: "Відповідь", en: "Reply" },
+    radCrew:       { ru: "На борту: {n}", pl: "Na burcie: {n}", ua: "На борту: {n}", en: "On board: {n}" },
+    radWhichSignal:{ ru: "Какой сигнал подаёте?", pl: "Jaki sygnał nadajesz?", ua: "Який сигнал подаєте?", en: "Which signal do you send?" },
+    radWhichBtn:   { ru: "Сначала цифровой вызов. Что нажимаете?", pl: "Najpierw wezwanie cyfrowe. Co naciskasz?", ua: "Спершу цифровий виклик. Що натискаєте?", en: "Digital call first. What do you press?" },
+    radHold:       { ru: "удерживать 3 секунды", pl: "przytrzymaj 3 sekundy", ua: "утримувати 3 секунди", en: "hold for 3 seconds" },
+    radHolding:    { ru: "Держите…", pl: "Trzymaj…", ua: "Тримайте…", en: "Keep holding…" },
+    radUrgency:    { ru: "срочный вызов всем, через меню", pl: "pilne wezwanie do wszystkich, z menu", ua: "терміновий виклик усім, через меню", en: "urgency call to all, from the menu" },
+    radEarly:      { ru: "Рано отпустили. Держите 3 секунды: это защита от случайного нажатия.", pl: "Za wcześnie. Trzymaj 3 sekundy: to ochrona przed przypadkowym naciśnięciem.", ua: "Рано відпустили. Тримайте 3 секунди: це захист від випадкового натискання.", en: "Released too early. Hold for 3 seconds: this guards against accidental presses." },
+    radSpeak:      { ru: "Говорите. Что дальше?", pl: "Mów. Co dalej?", ua: "Говоріть. Що далі?", en: "Speak. What comes next?" },
+    radReady:      { ru: "Вызов готов", pl: "Wezwanie gotowe", ua: "Виклик готовий", en: "The call is complete" },
+    radListen:     { ru: "Отпустить кнопку и слушать", pl: "Puść przycisk i słuchaj", ua: "Відпустити кнопку й слухати", en: "Release the button and listen" },
+    radDone:       { ru: "Вас услышали, помощь идёт", pl: "Usłyszano cię, pomoc w drodze", ua: "Вас почули, допомога йде", en: "You were heard, help is coming" },
+    radWhy:        { ru: "Почему {s}:", pl: "Dlaczego {s}:", ua: "Чому {s}:", en: "Why {s}:" },
+    radErrs:       { ru: "Ошибок по дороге: {n}.", pl: "Błędy po drodze: {n}.", ua: "Помилок дорогою: {n}.", en: "Mistakes along the way: {n}." },
+    radClean:      { ru: "Всё верно с первого раза.", pl: "Wszystko dobrze za pierwszym razem.", ua: "Усе правильно з першого разу.", en: "All correct first time." },
+    radPlayCall:   { ru: "Послушать весь вызов", pl: "Posłuchaj całego wezwania", ua: "Послухати весь виклик", en: "Listen to the full call" },
+    radPlayReply:  { ru: "Послушать ответ", pl: "Posłuchaj odpowiedzi", ua: "Послухати відповідь", en: "Listen to the reply" },
+    radStop:       { ru: "Остановить", pl: "Zatrzymaj", ua: "Зупинити", en: "Stop" },
+    radNoSound:    { ru: "Звук не загрузился. Весь текст есть на экране.", pl: "Dźwięk się nie wczytał. Cały tekst jest na ekranie.", ua: "Звук не завантажився. Увесь текст є на екрані.", en: "The audio did not load. The full text is on screen." },
+    radSaved:      { ru: "Первые ответы засчитаны в повторение. Дальше тренируйтесь свободно.", pl: "Pierwsze odpowiedzi zaliczono do powtórek. Dalej ćwicz swobodnie.", ua: "Перші відповіді зараховано до повторення. Далі тренуйтеся вільно.", en: "Your first answers count towards review. Practise freely from here." },
+    radFoot:       { ru: "Это тренировка, в эфир ничего не уходит.", pl: "To ćwiczenie, nic nie jest nadawane.", ua: "Це тренування, в ефір нічого не йде.", en: "This is a drill, nothing is transmitted." },
+
     /* ── navtasks.html — задачи TVMDC + компас-песочница. Контент задач
        (текст/решение) из content_data.js остаётся на русском ── */
     navTitle:     { ru: "Задачи T-V-M-D-C", pl: "Zadania T-V-M-D-C", ua: "Задачі T-V-M-D-C", en: "T-V-M-D-C tasks" },

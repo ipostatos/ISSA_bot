@@ -70,7 +70,7 @@ echo "→ нейроозвучка (edge-tts): генерируем недост
 # Пакет здесь БОЛЬШЕ НЕ СТАВИМ. Раньше на каждом деплое выполнялось
 # `pip install -q edge-tts` от root: свежая версия с PyPI прямо в root на
 # боевой машине, плюс файлы root:root в .venv. Теперь версия запинена в
-# requirements.txt (edge-tts==7.2.8) и ставится один раз через deploy/update.sh.
+# requirements.txt (edge-tts) и ставится один раз через deploy/update.sh.
 # Отсутствие пакета деплой НЕ валит — плеер дочитает системным синтезом.
 if as_issa "$PY" -c 'import edge_tts' 2>/dev/null; then
   as_issa "$PY" "$SRC/build_audio_tts.py" --cache "$APP_DIR/tts_cache" \
@@ -116,6 +116,9 @@ cp -f "$SRC/weather.html"    "$DST/weather.html"  # BETA: погода (Open-Met
 cp -f "$SRC/lights.html"     "$DST/lights.html"   # бонус: огни судов ночью (COLREG)
 cp -f "$SRC/encounters.html" "$DST/encounters.html" # тренажёр: расхождение по COLREG
 cp -f "$SRC/mob.html"        "$DST/mob.html"      # тренажёр: человек за бортом
+cp -f "$SRC/radio.html"      "$DST/radio.html"    # тренажёр: вызов по рации
+mkdir -p "$DST/radio"
+cp -f "$SRC/radio/"*.mp3     "$DST/radio/"        # его озвучка, лежит в репозитории
 cp -f "$SRC/buoys.html"      "$DST/buoys.html"    # бонус: буи IALA (проблески)
 cp -f "$SRC/shapes.html"     "$DST/shapes.html"   # бонус: дневные знаки + флаги МСС
 cp -f "$SRC/audio.html"      "$DST/audio.html"    # аудио-повторение (Web Speech API)
@@ -152,6 +155,7 @@ cp -f "$SRC/konspekt_pl_data.js" "$DST/konspekt_pl_data.js"
 cp -f "$SRC/lights_data.js"   "$DST/lights_data.js"   # огни судов (COLREG)
 cp -f "$SRC/encounters_data.js" "$DST/encounters_data.js" # сцены и расчёт расхождения
 cp -f "$SRC/mob_data.js"     "$DST/mob_data.js"     # человек за бортом: действия и подход
+cp -f "$SRC/radio_data.js"   "$DST/radio_data.js"   # вызов по рации: сцены и порядок
 cp -f "$SRC/boat.js"         "$DST/boat.js"         # физика яхты: швартовка и человек за бортом
 cp -f "$SRC/buoys_data.js"    "$DST/buoys_data.js"    # буи IALA
 cp -f "$SRC/shapes_data.js"   "$DST/shapes_data.js"   # дневные знаки + флаги МСС
