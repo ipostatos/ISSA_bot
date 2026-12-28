@@ -319,16 +319,19 @@ def test_old_telegram():
     e.press("dq:poll", mid), e.press("dq:poll", mid)
     polls = e.bot.named("send_poll")
     check("«не видно» → тот же вопрос одним опросом", len(polls) == 1 and e.d["poll"] and e.d["n"] == 1)
+    check("опрос по кнопке приходит без звука", polls[0][2].get("disable_notification") is True)
     pid = e.d["cards"][-1]["pid"]
     ans = NS(poll_id=pid, user=NS(id=UID), bot=e.bot, option_ids=polls[0][2]["correct_option_ids"])
     asyncio.run(bot.on_poll_answer(ans))
     check("ответ на опрос идёт в общий прогресс", e.api.state["srs"][qid]["reps"] == 1)
     e.press("dq:more")
-    check("«ещё вопрос» приходит опросом", len(e.bot.named("send_poll")) == 2)
+    check("«ещё вопрос» приходит опросом и без звука", len(e.bot.named("send_poll")) == 2
+          and e.bot.named("send_poll")[1][2].get("disable_notification") is True)
     e = Env(day="2026-12-28")
     e.bot.fail = TelegramBadRequest(method=None, message="WIDGET_HTML_INVALID")
     e.tick()
-    check("Telegram отверг карточку → опрос", len(e.bot.named("send_poll")) == 1)
+    check("Telegram отверг карточку → опрос, по расписанию со звуком", len(e.bot.named("send_poll")) == 1
+          and not e.bot.named("send_poll")[0][2].get("disable_notification"))
     e = Env(day="2026-12-28")
     e.bot.fail = TelegramForbiddenError(method=None, message="bot was blocked")
     e.tick()
