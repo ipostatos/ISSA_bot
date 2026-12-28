@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title data-i18n="mobTitle">Человек за бортом</title>
+<link rel="stylesheet" href="theme.css?v=4">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="nav.js?v=4"></script>
+<script src="i18n.dict.js?v=8"></script>
+<script src="i18n.js?v=3"></script>
+<script src="migration.js?v=3"></script>
+<script src="srs.js?v=4"></script>
+<script src="progress.js?v=3"></script>
+<script src="mistakes.js?v=3"></script>
+<script src="sync.js?v=4"></script>
+<script src="icons.js?v=3"></script>
+<script src="boat.js?v=1"></script>
+<script src="mob_data.js?v=1"></script>
+<style>
+  :root{ --sea:#10283b; --grid:#1b3950; --me:#7cc0f5; --man:#ff9d4d; --yes:#6fd896; --no:#ff9a90 }
+  .lite{ --sea:#d6e7f1; --grid:#c1d8e6; --me:#1767a6; --man:#c2410c; --yes:#1f6b3c; --no:#a32a22 }
+  body{ padding:6px 14px calc(16px + env(safe-area-inset-bottom)) }
+  button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation }
+  button:focus-visible{ outline:3px solid var(--accent); outline-offset:2px }
+  header{ display:flex; align-items:center; gap:8px; min-height:44px; margin:0 0 6px }
+  header > div:first-child{ flex:1; min-width:0 }
+  h1{ font-size:17px; line-height:1.2; margin:0; font-weight:700 }
+  .phase{ font-size:13px; line-height:1.3; color:var(--hint) }
+  .clock{ font-size:26px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums }
+  .redo{ width:44px; height:44px; border:0; background:none; display:grid; place-items:center; margin-right:-10px }
+  .redo svg{ width:20px; height:20px }
+  .chart{ position:relative; height:clamp(180px, calc(100svh - 414px), 400px); border-radius:16px; overflow:hidden; border:1px solid var(--border) }
+  .chart > svg{ display:block; width:100%; height:100%; background:var(--sea) }
+  .wind{ position:absolute; right:44px; top:10px; font-size:13px }
+  .chips{ position:absolute; left:10px; right:10px; bottom:9px; display:flex; justify-content:space-between; gap:6px;
+    font-size:13px; font-weight:600; font-variant-numeric:tabular-nums }
+  .chips span{ padding:4px 9px; border-radius:9px; background:var(--bg); white-space:nowrap }
+  .panel{ padding-top:10px }
+  h2{ font-size:16px; line-height:1.3; margin:0; min-height:42px; font-weight:700 }
+  .note{ font-size:14px; line-height:1.4; margin:4px 0 0; opacity:.85 }
+  .opts{ display:grid; gap:7px; margin-top:8px }
+  .opts.two{ grid-template-columns:1fr 1fr }
+  .opt{ display:flex; align-items:center; gap:6px; min-height:50px; padding:6px 12px; text-align:left; color:inherit;
+    border:1px solid var(--border); border-radius:12px; background:var(--card); font-size:14px; line-height:1.2 }
+  .opt span:first-child{ flex:1; min-width:0 }
+  .opt.ok{ background:#2f7d4c; color:#fff; border-color:transparent; cursor:default }
+  .lab{ font-size:13px; line-height:1.2; color:var(--hint); margin:8px 0 5px }
+  .seg{ display:grid; grid-template-columns:repeat(3,1fr); gap:7px }
+  .seg button{ min-height:54px; padding:4px; border:1px solid var(--border); border-radius:12px; background:var(--card); font-size:15px; font-weight:600 }
+  .seg button[aria-pressed="true"]{ background:#2f74b0; color:#fff; border-color:transparent }
+  .report{ list-style:none; margin:10px 0 0; padding:0; font-size:14px; line-height:1.35; display:grid; gap:5px }
+  .report li{ display:flex; gap:8px } .report b{ color:var(--no) } .report .y b{ color:var(--yes) }
+  #main{ min-height:50px; margin-top:12px }
+  .saved{ font-size:13px; line-height:1.4; color:var(--hint); margin:10px 0 0 }
+  .foot{ margin-top:16px }
+  @media (max-width:360px){ .chips{ font-size:12px; left:6px; right:6px } .chips span{ padding:4px 7px } .opt{ padding:6px 9px; font-size:13px } .seg button{ font-size:14px } }
+  @media (min-width:720px){
+    main{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr); gap:24px; align-items:start }
+    .panel{ padding-top:0 } .chart{ height:clamp(240px, calc(100svh - 150px), 640px) }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div><h1 data-i18n="mobTitle"></h1><div class="phase" id="phase"></div></div>
+  <div class="clock" id="clock" role="timer">0:00</div>
+  <button class="redo" id="redo" type="button" data-icon="refresh-cw"></button>
+</header>
+<main>
+  <div class="chart" id="chart">
+    <svg role="img" id="map">
+      <path id="grid" stroke="var(--grid)" fill="none"/>
+      <path id="trail" stroke="var(--me)" stroke-width="2" stroke-dasharray="2 5" fill="none" opacity=".8"/>
+      <g id="mark"><path d="M-13 0H-5M5 0H13M0 -13V-5M0 5V13" stroke="var(--text)" stroke-width="2.5" stroke-linecap="round"/><text x="16" y="-8" font-size="12" font-weight="700" fill="var(--text)">MOB</text></g>
+      <g id="boat"><path d="M5.25 0C2.4 1.8 -1 1.8 -5.25 1.45V-1.45C-1 -1.8 2.4 -1.8 5.25 0Z" fill="var(--me)"/><path d="M1.4 -.7V.7H-2.7V-.7Z" fill="var(--sea)" opacity=".55"/><circle id="prop" cx="-6" r=".8" fill="#ff5a4e"/></g>
+      <g id="man"><circle id="ring" cx="11" cy="7" r="6" fill="none" stroke="var(--text)" stroke-width="3.5"/><circle r="15" fill="none" stroke="var(--man)" stroke-width="2" opacity=".6"/><circle r="6" fill="var(--man)"/></g>
+      <path id="arrow" d="M0 -20V18M-8 8L0 18L8 8" fill="none" stroke="var(--text)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span class="wind" data-i18n="mobWind"></span>
+    <div class="chips"><span id="dist"></span><span id="speed"></span></div>
+  </div>
+  <div class="panel">
+    <div aria-live="polite"><h2 id="title"></h2><p class="note" id="note"></p></div>
+    <div class="opts" id="opts"></div>
+    <div id="helm">
+      <div class="lab" id="labR" data-i18n="dockRudder"></div><div class="seg" id="rud" role="group" aria-labelledby="labR"></div>
+      <div class="lab" id="labG" data-i18n="mobEngine"></div><div class="seg" id="gear" role="group" aria-labelledby="labG"></div>
+    </div>
+    <ul class="report" id="report"></ul>
+    <button class="btn" id="main" type="button"></button>
+    <p class="saved" id="saved" data-i18n="encSaved"></p>
+    <p class="foot" id="foot" data-i18n="mobFoot"></p>
+  </div>
+</main>
+<script>
+"use strict";
+const M = window.MOB, tg = window.Telegram && window.Telegram.WebApp;
+const $ = id => document.getElementById(id), t = (k, v) => I18N.t(k, v);
+const set = (id, a) => { for (const k in a) $(id).setAttribute(k, a[k]); };
+const vis = (id, on) => $(id).setAttribute("visibility", on ? "visible" : "hidden");
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+const RUSH = 1.3;                  // подход идёт чуть быстрее реального
+
+// step: intro → alarm → steer → (fail → steer) → lift → end
+let S, step, say, lift, order, save = null, raf = 0;
+const graded = new Set();          // засчитываем только первую попытку за заход
+function grade(qid, ok){
+  if (!qid || graded.has(qid)) return;
+  graded.add(qid);
+  if (window.SRS) SRS.grade(qid, ok);
+  if (window.Mistakes) Mistakes.record(qid, ok);
+  if (window.Progress) Progress.recordAnswer();
+  if (window.Sync) Sync.schedulePush();
+}
+
+function go(next){ step = next; say = ""; panel(); draw(); }
+function intro(){ cancelAnimationFrame(raf); S = M.start(Math.random() * 100); lift = -1; save = null; order = M.LIFT.map(l => [Math.random(), l]).sort((a, b) => a[0] - b[0]).map(q => q[1]); go("intro"); }
+function begin(){ intro(); go("alarm"); loop(); }
+function steer(){
+  for (const a of M.TODO) if (a.q) grade(a.q, !!S.done[a.id]);
+  save = JSON.stringify(S);
+  go("steer"); loop();
+}
+function retry(){ S = JSON.parse(save); go("steer"); loop(); }
+
+function loop(){
+  cancelAnimationFrame(raf);
+  let last, debt = 0;
+  const frame = now => {
+    if (last !== undefined) debt += Math.min(.1, (now - last) / 1000) * (step === "steer" ? RUSH : 1);
+    last = now;
+    for (; debt >= M.DT && !S.out; debt -= M.DT) M.tick(S, step === "steer");
+    if (S.out){
+      grade(M.APPROACH_Q, S.out === "ok");
+      haptic(S.out === "ok" ? "success" : "error");
+      return go(S.out === "ok" ? "lift" : "fail");
+    }
+    draw(); hint();
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+}
+
+function tap(a){
+  if (S.done[a.id]) return;
+  if (a.bad) S.errs++; else M.act(S, a.id);
+  haptic(a.bad ? "rigid" : "light");
+  say = a.bad || a.e;
+  panel();
+}
+
+const clock = () => Math.floor(S.time / 60) + ":" + String(Math.floor(S.time % 60)).padStart(2, "0");
+const near = r => r.d < 25;
+const visible = r => !(step === "steer" || step === "fail") || !!S.done.watch || near(r);
+const text = (id, s) => { if ($(id).textContent !== s) $(id).textContent = s; };
+
+function hint(){
+  if (step !== "steer") return;
+  const r = M.rel(S), ahead = r.along > 0 && Math.abs(r.lat) < 12, turning = M.gear(S) !== 0;
+  text("title", t(!visible(r) ? (S.mark ? "mobToMark" : "mobLost")
+    : ahead && turning && S.far > 12 && r.along < M.coast(S) + 5 ? "mobNeutralNow"
+    : ahead && r.d < 20 && !turning ? "mobSlow" : "mobUpwind"));
+}
+
+function draw(){
+  const W = $("chart").clientWidth, H = $("chart").clientHeight, r = M.rel(S), seen = visible(r);
+  if (W < 100 || H < 130) return;       // экран ещё не разложен
+  const aim = seen ? [S.px, S.py] : S.mark || [S.x, S.y];
+  const z = Math.min(9, (W - 90) / (Math.abs(aim[0] - S.x) + 10), (H - 120) / (Math.abs(aim[1] - S.y) + 10));
+  const cx = (aim[0] + S.x) / 2, cy = (aim[1] + S.y) / 2;
+  const X = x => (W / 2 + (x - cx) * z).toFixed(1), Y = y => (H / 2 + (y - cy) * z).toFixed(1), at = (x, y) => `translate(${X(x)} ${Y(y)})`;
+  let g = 10 * z; while (g < 36) g *= 2;  // клетка не мельче 36 px, как далеко ни уйди
+  const off = v => ((v % g) + g) % g;
+  let grid = "";
+  for (let x = off(+X(0)); x < W; x += g) grid += `M${x.toFixed(1)} 0V${H}`;
+  for (let y = off(+Y(0)); y < H; y += g) grid += `M0 ${y.toFixed(1)}H${W}`;
+  set("grid", { d: grid });
+  set("trail", { d: S.trail.length ? "M" + S.trail.map(q => X(q[0]) + " " + Y(q[1])).join("L") : "" });
+  // издалека яхта крупнее масштаба, иначе её не видно
+  set("boat", { transform: at(S.x, S.y) + ` rotate(${(S.psi / BOAT.DEG).toFixed(1)}) scale(${Math.max(z, 3.2).toFixed(2)})` });
+  vis("prop", M.gear(S) !== 0);
+  set("man", { transform: at(S.px, S.py) }); vis("man", seen); vis("ring", seen && !!S.done.ring);
+  vis("mark", !!S.mark); if (S.mark) set("mark", { transform: at(S.mark[0], S.mark[1]) });
+  set("arrow", { transform: `translate(${W - 24} 32)` });
+  text("clock", clock());
+  text("dist", seen ? t("mobDist", { m: Math.round(r.d) }) : t("mobUnseen"));
+  text("speed", t("mobSpeed", { k: M.knots(S).toFixed(1).replace(".", I18N.lang === "en" ? "." : ",") }));
+  set("map", { "aria-label": $("dist").textContent + ". " + $("speed").textContent });
+}
+
+function button(txt, go, done){
+  const b = document.createElement("button"), s = document.createElement("span");
+  b.type = "button"; b.className = "opt" + (done ? " ok" : ""); s.textContent = txt; b.append(s);
+  if (done){ const c = document.createElement("span"); c.textContent = "✓"; b.append(c); }
+  b.onclick = go;
+  return b;
+}
+function panel(){
+  const need = M.TODO.filter(a => !a.bad), r = M.rel(S);
+  let title = "", note = "", opts = [], main = "", onMain = null;
+  text("phase", t({ intro: "mobP0", alarm: "mobP1", steer: "mobP2", fail: "mobP2", lift: "mobP3", end: "mobP4" }[step]));
+  if (step === "intro"){ title = t("mobFell"); note = t("mobIntro"); main = t("mobStart"); onMain = begin; }
+  if (step === "alarm"){
+    title = say || t("mobWhat");
+    opts = M.TODO.map(a => button(a.t, () => tap(a), !!S.done[a.id]));
+    main = t(need.every(a => S.done[a.id]) ? "mobAllDone" : "mobReturn"); onMain = steer;
+  }
+  if (step === "fail"){
+    title = S.out === "prop" ? t("mobProp") : t("mobHit"); note = M.FAIL[S.out];
+    main = t("mobRetry"); onMain = retry;
+  }
+  if (step === "lift"){ title = t("mobLift"); opts = order.map((l, i) => button(l.t, () => { lift = i; grade(M.LIFT_Q, !!l.ok); haptic(l.ok ? "success" : "error"); go("end"); })); }
+  if (step === "end"){ title = t("mobSaved", { t: clock() }); note = order[lift].e; main = t("mobAgain"); onMain = begin; }
+  text("title", title); text("note", note); $("note").hidden = !note;
+  // во время тревоги кнопки не пересоздаём впустую: фокус остаётся на месте
+  const keep = [...$("opts").children].indexOf(document.activeElement);
+  $("opts").replaceChildren(...opts); $("opts").className = "opts" + (step === "alarm" ? " two" : "");
+  if (keep >= 0 && opts[keep]) opts[keep].focus({ preventScroll: true });
+  show("opts", opts.length > 0); show("helm", step === "steer"); show("report", step === "end");
+  show("main", !!main); text("main", main); $("main").onclick = onMain;
+  show("saved", step === "end"); show("foot", step === "intro" || step === "end"); $("redo").style.visibility = step === "intro" ? "hidden" : "visible";
+  if (step === "steer"){ segs(); hint(); }
+  if (step === "end"){
+    const li = (txt, y) => { const e = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span"); e.className = y ? "y" : ""; b.textContent = y ? "✓" : "✕"; s.textContent = txt; e.append(b, s); return e; };
+    const rows = need.map(a => S.done[a.id] ? li(a.t + ": " + t("mobSec", { n: S.done[a.id] }), true) : li(a.miss, false));
+    if (S.errs) rows.push(li(t("mobErrs", { n: S.errs }), false));
+    $("report").replaceChildren(...rows);
+  }
+}
+function segs(){
+  const build = (id, list, cur, put) => $(id).replaceChildren(...list.map(([v, key]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = t(key); b.setAttribute("aria-pressed", String(cur === v));
+    b.onclick = () => { put(S, v); haptic("select"); for (const o of $(id).children) o.setAttribute("aria-pressed", String(o === b)); };
+    return b;
+  }));
+  build("rud", [[-1, "mobLeft"], [0, "mobMid"], [1, "mobRight"]], Math.sign(S.rudT), M.setRudder);
+  build("gear", [[-1, "mobAstern"], [0, "mobNeutral"], [1, "mobAhead"]], M.gear(S), M.setGear);
+}
+
+function theme(){
+  // вне Telegram SDK всегда отвечает «light», поэтому там слушаем систему
+  const inTg = tg && tg.initData, lite = inTg ? tg.colorScheme === "light" : matchMedia("(prefers-color-scheme: light)").matches;
+  document.documentElement.classList.toggle("lite", lite);
+}
+if (window.Icons) Icons.hydrate();
+$("redo").setAttribute("aria-label", t("mobAgain")); $("redo").onclick = intro;
+theme();
+if (tg && tg.onEvent) tg.onEvent("themeChanged", theme);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", theme);
+intro();
+new ResizeObserver(draw).observe($("chart"));
+if (window.Sync && Sync.enabled) Sync.pull();
+</script>
+</body>
+</html>
