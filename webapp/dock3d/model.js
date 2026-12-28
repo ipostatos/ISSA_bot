@@ -653,7 +653,6 @@ function launch(hull, colour) {
           [sign * edge, 2.182, -0.087],
           0.019,
         )
-      b.round(colour, sign * 0.61, 1.633, 1.93, 0.643, 0.118, 0.165, 0.04)
       b.rod(
         steel,
         [sign * 1.056, 2.182, -0.087],
