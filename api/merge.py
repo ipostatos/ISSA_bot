@@ -59,6 +59,9 @@ DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_DAY_COUNT = 100_000     # ответов за день; заведомо недостижимо человеком
 # Верхняя граница ts (мс): 2100-01-01. Отсекает мусор и «вечно свежие» записи.
 MAX_TS_MS = 4_102_444_800_000
+# Поля FSRS (webapp/srs.js): стабильность в днях, сложность, счётчики.
+FSRS_FLOAT = {"s": (0.001, 36500), "d": (1, 10)}
+MAX_FSRS_COUNT = 100_000
 
 
 def merge_srs(server: dict | None, incoming: dict | None) -> dict:
@@ -319,11 +322,23 @@ def _valid_srs(s) -> bool:
 
 
 def _norm_srs(s: dict) -> dict:
-    """Привести запись к {box, due[, ts]} — ts только если он осмысленный."""
+    """Привести запись к {box, due[, ts][, s, d, reps, lapses]}.
+
+    ts и поля FSRS переносим, только если они осмысленны: негодное поле
+    отбрасываем, запись остаётся (srs.js достроит s/d из box). Границы и
+    округление те же, что в webapp/sync.js."""
     out = {"box": int(s["box"]), "due": int(s["due"])}
     ts = _num(s.get("ts"))
     if ts is not None and 0 < ts <= MAX_TS_MS:
         out["ts"] = int(ts)
+    for key, (lo, hi) in FSRS_FLOAT.items():
+        v = _num(s.get(key))
+        if v is not None and lo <= v <= hi:
+            out[key] = round(v, 4)
+    for key in ("reps", "lapses"):
+        v = _num(s.get(key))
+        if v is not None and 0 <= v <= MAX_FSRS_COUNT and v == int(v):
+            out[key] = int(v)
     return out
 
 

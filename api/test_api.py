@@ -113,6 +113,24 @@ def test_merge_srs_freshness():
 
 
 # ── ключи дней активности (волна A) ──
+def test_merge_srs_fsrs_fields():
+    """Волна F: поля FSRS (s, d, reps, lapses) едут вместе с записью."""
+    full = {"box": 3, "due": 500, "ts": 400, "s": 4.1234, "d": 5.5, "reps": 3, "lapses": 1}
+    m = merge_srs({}, {"x": dict(full)})
+    check("FSRS: поля пропущены", m["x"] == full)
+    m = merge_srs({}, {"x": {**full, "s": 0.0001, "d": 11, "reps": -1, "lapses": 1.5}})
+    check("FSRS: поля вне границ отброшены, запись жива",
+          m["x"] == {"box": 3, "due": 500, "ts": 400})
+    m = merge_srs({}, {"x": {**full, "s": float("nan"), "d": True, "reps": "3", "lapses": None}})
+    check("FSRS: NaN/bool/строка/None отброшены, запись жива",
+          m["x"] == {"box": 3, "due": 500, "ts": 400})
+    m = merge_srs({"x": dict(full)}, {"x": {"box": 0, "due": 700, "ts": 600}})
+    check("FSRS: свежая старая запись побеждает целиком, без смешивания полей",
+          m["x"] == {"box": 0, "due": 700, "ts": 600})
+    check("FSRS: s/d округлены до 4 знаков",
+          merge_srs({}, {"x": {**full, "s": 1.123456789}})["x"]["s"] == 1.1235)
+
+
 def test_merge_day_keys():
     m = merge_progress({"days": {"2026-06-20": 3, "не-дата": 7}},
                        {"days": {"2026-06-21": 2, "2026-06-21T00:00:00": 9}})
@@ -326,7 +344,7 @@ def test_endpoints():
               r["state"]["pl_progress"]["zeglarz"]["solved"].get("zj-1") == 1)
 
         # лимит тела
-        big = client.post("/api/state", headers=h, content=b"x" * (300 * 1024))
+        big = client.post("/api/state", headers=h, content=b"x" * (apimod.MAX_BODY + 1024))
         check("слишком большое тело → 413", big.status_code == 413)
 
         # /api/invoice — благодарность (Stars)
@@ -422,7 +440,7 @@ def test_body_limits():
         check("ранний 413 срабатывает и без initData", r.status_code == 413)
 
         # реально большое тело тоже отвергается
-        big = client.post("/api/state", headers=h, content=b"x" * (300 * 1024))
+        big = client.post("/api/state", headers=h, content=b"x" * (apimod.MAX_BODY + 1024))
         check("реальное тело 300 КБ → 413", big.status_code == 413)
 
         # НОРМАЛЬНЫЙ POST от sync-подобного клиента: банк RU + оба польских
@@ -451,10 +469,22 @@ def test_body_limits():
               and len(st["pl_progress"]["sternik"]["solved"]) == 460
               and set(st["progress"]["flags"]) == {"exam_pass", "flawless"})
 
+        # полные записи FSRS под потолок MAX_SRS_KEYS: худший случай обязан
+        # проходить, иначе синк у активного человека молча умрёт с 413
+        fsrs = {**payload, "srs": {
+            f"colreg-{i:04d}": {"box": 5, "due": 1_800_000_000_000 + i, "ts": 1_790_000_000_000 + i,
+                                "s": 12345.6789, "d": 9.1234, "reps": 1000, "lapses": 100}
+            for i in range(2000)}}
+        fraw = json.dumps(fsrs)
+        check(f"2000 записей FSRS укладываются в MAX_BODY ({len(fraw)} байт)",
+              len(fraw.encode()) < apimod.MAX_BODY)
+        rf = client.post("/api/state", headers=h, content=fraw)
+        check("2000 записей FSRS → 200", rf.status_code == 200)
+
         # повторный POST того же состояния ничего не теряет (идемпотентность)
         r2 = client.post("/api/state", headers=h, content=raw)
         check("повторный POST не теряет ключей",
-              len(r2.json()["state"]["srs"]) == 605)
+              set(payload["srs"]) <= set(r2.json()["state"]["srs"]))
 
 
 def test_rate_limit():
@@ -516,6 +546,7 @@ if __name__ == "__main__":
     test_auth()
     test_merge_srs()
     test_merge_srs_freshness()
+    test_merge_srs_fsrs_fields()
     test_merge_day_keys()
     test_merge_progress()
     test_merge_pl_progress()
