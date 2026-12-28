@@ -114,6 +114,7 @@ cp -f "$SRC/exam_pl.html"    "$DST/exam_pl.html"  # польские лицен�
 cp -f "$SRC/konspekt_pl.html" "$DST/konspekt_pl.html"  # польский конспект (разбор ответов)
 cp -f "$SRC/weather.html"    "$DST/weather.html"  # BETA: погода (Open-Meteo, без бэкенда)
 cp -f "$SRC/lights.html"     "$DST/lights.html"   # бонус: огни судов ночью (COLREG)
+cp -f "$SRC/encounters.html" "$DST/encounters.html" # тренажёр: расхождение по COLREG
 cp -f "$SRC/buoys.html"      "$DST/buoys.html"    # бонус: буи IALA (проблески)
 cp -f "$SRC/shapes.html"     "$DST/shapes.html"   # бонус: дневные знаки + флаги МСС
 cp -f "$SRC/audio.html"      "$DST/audio.html"    # аудио-повторение (Web Speech API)
@@ -148,6 +149,7 @@ cp -f "$SRC/zeglarz_data.js"  "$DST/zeglarz_data.js"
 cp -f "$SRC/sternik_data.js"  "$DST/sternik_data.js"
 cp -f "$SRC/konspekt_pl_data.js" "$DST/konspekt_pl_data.js"
 cp -f "$SRC/lights_data.js"   "$DST/lights_data.js"   # огни судов (COLREG)
+cp -f "$SRC/encounters_data.js" "$DST/encounters_data.js" # сцены и расчёт расхождения
 cp -f "$SRC/buoys_data.js"    "$DST/buoys_data.js"    # буи IALA
 cp -f "$SRC/shapes_data.js"   "$DST/shapes_data.js"   # дневные знаки + флаги МСС
 
