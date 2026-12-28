@@ -116,7 +116,7 @@ def test_shuffle_and_grading():
             asyncio.run(bot.send_quiz(fb, 555, 555, QUESTION, mode="train"))
             kw = fb.sent[-1]
             poll_id = f"poll-{len(fb.sent)}"
-            correct_id = kw["correct_option_id"]
+            correct_id = kw["correct_option_ids"][0]
             positions.add(correct_id)
             # вариант, на который указывает correct_option_id, — тот же текст,
             # что в банке помечен как правильный
@@ -136,7 +136,7 @@ def test_shuffle_and_grading():
             asyncio.run(bot.send_quiz(fb, 556, 556, QUESTION, mode="train"))
             kw2 = fb.sent[-1]
             poll_id2 = f"poll-{len(fb.sent)}"
-            wrong_id = (kw2["correct_option_id"] + 1) % len(kw2["options"])
+            wrong_id = (kw2["correct_option_ids"][0] + 1) % len(kw2["options"])
             asyncio.run(bot.on_poll_answer(FakePollAnswer(poll_id2, 556, [wrong_id])))
             if QUESTION["id"] not in bot.load_progress(556).get("wrong", []):
                 check("перемешивание: неверный ответ засчитан как ошибка", False)
@@ -175,7 +175,7 @@ def test_foreign_voter_ignored():
         fb = FakeBot()
         asyncio.run(bot.send_quiz(fb, 111, 111, QUESTION, mode="train"))
         poll_id = "poll-1"
-        correct_id = fb.sent[-1]["correct_option_id"]
+        correct_id = fb.sent[-1]["correct_option_ids"][0]
         asyncio.run(bot.on_poll_answer(FakePollAnswer(poll_id, 999, [correct_id])))
         owner = bot.load_progress(111)
         check("чужой голос не пишется в прогресс владельца",
@@ -203,7 +203,7 @@ def test_stale_exam_poll_does_not_advance_new_exam():
         fb = FakeBot()
         asyncio.run(bot.send_quiz(fb, uid, uid, QUESTION, mode="exam", is_exam=True))
         stale_poll = "poll-1"
-        stale_correct = fb.sent[-1]["correct_option_id"]
+        stale_correct = fb.sent[-1]["correct_option_ids"][0]
         check("опрос экзамена помечен идентификатором попытки",
               bot.ACTIVE_POLLS[stale_poll].get("sid") == "exam-1")
 

@@ -20,6 +20,7 @@ Telegram-бот для тренировки тестов ISSA Inshore Skipper + 
 """
 
 import asyncio
+import datetime
 import html
 import json
 import logging
@@ -32,6 +33,11 @@ from pathlib import Path
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import (
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramRetryAfter,
+)
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
     CallbackQuery,
@@ -47,10 +53,12 @@ from aiogram.types import (
     PreCheckoutQuery,
     ReplyKeyboardMarkup,
     WebAppInfo,
+    WidgetQuery,
 )
 
 import calc
 import content
+import daily
 import glossary
 import marine
 import nav_tasks
@@ -463,6 +471,7 @@ def main_menu_kb(lang: str = "ru") -> InlineKeyboardMarkup:
         if WEBAPP_LICENSES_URL:
             rows.append([InlineKeyboardButton(text=t("mm_pl_licenses", lang),
                                               web_app=WebAppInfo(url=WEBAPP_LICENSES_URL))])
+        rows.append([InlineKeyboardButton(text=t("daily_title", lang), callback_data="dq:menu")])
         return InlineKeyboardMarkup(inline_keyboard=rows)
     # Fallback без Mini App (URL не задан) — полное чат-меню, как было.
     return InlineKeyboardMarkup(
@@ -557,7 +566,7 @@ async def send_quiz(
     question: dict,
     mode: str,
     is_exam: bool = False,
-) -> None:
+) -> str:
     """Отправляет вопрос как нативный Telegram quiz-poll.
 
     Варианты перемешиваются на каждую отправку. Причина не косметическая: в
@@ -585,7 +594,7 @@ async def send_quiz(
         question=q_text,
         options=options,
         type="quiz",
-        correct_option_id=correct_id,
+        correct_option_ids=[correct_id],
         explanation=explanation or None,
         is_anonymous=False,
     )
@@ -609,6 +618,7 @@ async def send_quiz(
             ACTIVE_POLLS[poll_id]["sid"] = exam["sid"]
     _save_polls()
     mark_seen(user_id, question["id"])
+    return poll_id
 
 
 # ──────────────────────────── Хэндлеры команд ────────────────────────────
@@ -959,8 +969,11 @@ async def cb_reset(cb: CallbackQuery) -> None:
 async def cb_reset_confirm(cb: CallbackQuery) -> None:
     # Сохраняем выбранный язык при сбросе прогресса — это настройка, не «прогресс».
     lang = user_lang(cb.from_user.id)
-    save_progress(cb.from_user.id,
-                  {"seen": [], "wrong": [], "stats": {"answered": 0, "correct": 0}, "lang": lang})
+    fresh = {"seen": [], "wrong": [], "stats": {"answered": 0, "correct": 0}, "lang": lang}
+    settings = load_progress(cb.from_user.id).get("daily")
+    if settings:            # «Вопрос дня» — тоже настройка, а не прогресс
+        fresh["daily"] = settings
+    save_progress(cb.from_user.id, fresh)
     await cb.message.answer(t("reset_done", lang), reply_markup=main_menu_kb(lang))
     await cb.answer()
 
@@ -1116,6 +1129,9 @@ async def on_poll_answer(poll_answer: PollAnswer) -> None:
     # варианты перемешаны при отправке — правильный индекс лежит в записи опроса
     is_correct = chosen == info.get("ans", question["answer"])
     record_answer(user_id, question["id"], is_correct)
+    if info.get("mode") == "daily":
+        await daily_poll_answered(poll_answer.bot, user_id, poll_answer.poll_id, is_correct)
+        return
 
     if info.get("exam"):
         exam = EXAMS.get(user_id)
@@ -1142,6 +1158,333 @@ async def on_poll_answer(poll_answer: PollAnswer) -> None:
                 await poll_answer.bot.send_message(
                     user_id, t("exam_inactive", user_lang(user_id)),
                 )
+
+
+# ──────────────────────────── Вопрос дня ────────────────────────────
+# Логика и формат данных — в daily.py. Здесь только Telegram.
+
+# Кому сейчас присылаем: чтобы раз в полминуты не читать файлы всех людей.
+DAILY_USERS: set[int] = set()
+# Отправка и ответ одного человека не должны пересекаться (внутри есть await).
+_DAILY_LOCKS: dict[int, asyncio.Lock] = {}
+DAILY_TICK = 30         # секунд между проверками расписания
+
+
+def daily_lock(user_id: int) -> asyncio.Lock:
+    return _DAILY_LOCKS.setdefault(user_id, asyncio.Lock())
+
+
+def daily_load(user_id: int) -> dict:
+    return load_progress(user_id).get("daily") or {}
+
+
+def daily_save(user_id: int, d: dict) -> None:
+    """Записать настройки, не задев остальной прогресс (он читается заново)."""
+    d["cards"] = d.get("cards", [])[-daily.KEEP_CARDS:]
+    prog = load_progress(user_id)
+    prog["daily"] = d
+    save_progress(user_id, prog)
+    (DAILY_USERS.add if d.get("on") or d.get("pending") else DAILY_USERS.discard)(user_id)
+
+
+def daily_scan() -> None:
+    """При старте: у кого «Вопрос дня» включён."""
+    DAILY_USERS.clear()
+    for path in PROGRESS_DIR.glob("*.json"):
+        if path.stem.isdigit():
+            d = daily_load(int(path.stem))
+            if d.get("on") or d.get("pending"):
+                DAILY_USERS.add(int(path.stem))
+
+
+def daily_api() -> daily.Api:
+    return daily.Api(os.environ.get("ISSA_API_LOCAL", "http://127.0.0.1:4100"), load_token())
+
+
+def _btn(text: str, data: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=text, callback_data=data)
+
+
+def daily_times_kb(lang: str) -> InlineKeyboardMarkup:
+    row = [_btn(x.lstrip("0"), "dq:at:" + x.replace(":", "")) for x in daily.TIMES]
+    return InlineKeyboardMarkup(inline_keyboard=[row[:3], row[3:], [_btn(t("daily_not_now", lang), "dq:no")]])
+
+
+def daily_screen(d: dict, lang: str) -> tuple[str, InlineKeyboardMarkup]:
+    if not d.get("on"):
+        return t("daily_intro", lang), daily_times_kb(lang)
+    rows = [[_btn(t("daily_change_time", lang), "dq:time")]]
+    if not (d.get("day") == daily.now_local().date().isoformat() and d.get("n")):
+        rows.append([_btn(t("daily_send_now", lang), "dq:now")])
+    rows.append([_btn(t("daily_as_card" if d.get("poll") else "daily_as_poll", lang), "dq:kind")])
+    rows.append([_btn(t("daily_off", lang), "dq:off")])
+    return (t("daily_on", lang, time=d["time"].lstrip("0")),
+            InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+def daily_card_kb(lang: str, probe: bool) -> InlineKeyboardMarkup | None:
+    rows = []
+    if WEBAPP_QUIZ_URL:
+        rows.append([InlineKeyboardButton(text=t("daily_open_app", lang),
+                                          web_app=WebAppInfo(url=WEBAPP_QUIZ_URL))])
+    if probe:               # старый Telegram покажет только подпись и эту кнопку
+        rows.append([_btn(t("daily_cant_see", lang), "dq:poll")])
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+async def daily_send(bot: Bot, user_id: int, silent: bool = False) -> None:
+    """Прислать один вопрос. Вызывать под daily_lock."""
+    d, now, lang = daily_load(user_id), daily.now_local(), user_lang(user_id)
+    state = await daily_api().load(user_id)          # упадёт — попробуем позже
+    day = now.date().isoformat()
+    qid = daily.fsrs.pick(state.get("srs") or {}, list(QUESTIONS_BY_ID),
+                          int(now.timestamp() * 1000), daily.today_ids(d, day))
+    if qid is None:
+        return
+    question = QUESTIONS_BY_ID[qid]
+    # Отмечаем день ДО отправки: если связь оборвётся на ответе Telegram,
+    # лучше потерять один вопрос, чем слать его каждые полминуты.
+    before = {k: d.get(k) for k in ("day", "n", "miss")}
+    daily.start_day(d, now)
+    daily_save(user_id, d)
+    card = {"qid": qid, "day": day}
+    try:
+        if not d.get("poll"):
+            order, probe = daily.shuffled(question), not d.get("ok")
+            code = daily.card_html(question, order, {
+                "h": t("daily_title_plain", lang), "m": t("daily_more", lang),
+                "f": t("daily_retry", lang)}, probe)
+            try:
+                if not daily.fits(code):
+                    raise ValueError("карточка больше лимита Telegram")
+                msg = await bot.send_widget(
+                    chat_id=user_id, html=code, allow_queries=True, disable_notification=silent,
+                    caption=t("daily_caption", lang, topic=html.escape(question["topic"])),
+                    reply_markup=daily_card_kb(lang, probe))
+                card.update(mid=msg.message_id, ord=order)
+            except (TelegramBadRequest, ValueError) as e:
+                log.warning("вопрос дня: карточка %s не ушла (%s), шлём опросом", qid, e)
+        if "mid" not in card:
+            card["pid"] = await send_quiz(bot, user_id, user_id, question, mode="daily")
+    except TelegramForbiddenError:
+        log.info("вопрос дня: user=%s заблокировал бота, выключаем", user_id)
+        d["on"] = False
+        daily_save(user_id, d)
+        return
+    except TelegramRetryAfter:
+        d.update(before)
+        daily_save(user_id, d)
+        raise
+    d = daily_load(user_id)
+    d.setdefault("cards", []).append(card)
+    daily_save(user_id, d)
+
+
+async def daily_grade(user_id: int, d: dict, qid: str, correct: bool) -> tuple[str, bool]:
+    """Записать ответ в общий прогресс → (строка «что дальше», можно ли ещё)."""
+    lang, ts = user_lang(user_id), int(time.time() * 1000)
+    more = d.get("n", 0) < daily.PER_DAY and d.get("day") == daily.now_local().date().isoformat()
+    try:
+        rec = await daily_api().answer(user_id, qid, correct, ts)
+    except Exception as e:  # noqa: BLE001 — API недоступен: допишем позже
+        log.warning("вопрос дня: ответ user=%s отложен (%s)", user_id, e)
+        d.setdefault("pending", []).append([qid, correct, ts])
+        return t("daily_saved_later", lang), more
+    if not more and d.get("on"):
+        return t("daily_done", lang, time=d["time"].lstrip("0")), False
+    if not correct:
+        return t("daily_soon", lang), more
+    due = datetime.datetime.fromtimestamp(rec["due"] / 1000, daily.TZ)
+    return t("daily_next", lang, date=due.strftime("%d.%m.%Y")), more
+
+
+@dp.widget_query()
+async def on_widget_query(query: WidgetQuery) -> None:
+    user_id, lang = query.from_user.id, user_lang(query.from_user.id)
+
+    async def reply(res: dict | None = None) -> None:
+        with contextlib.suppress(TelegramBadRequest):       # запрос мог протухнуть
+            await query.bot.answer_widget_query(
+                widget_query_id=query.id, data=daily.pack(res) if res else None)
+
+    async with daily_lock(user_id):
+        d = daily_load(user_id)
+        card = daily.find_card(d, mid=query.message_id) if query.message_id else None
+        if not d.get("ok"):         # карточка заговорила — значит, она видна
+            d["ok"] = True
+            daily_save(user_id, d)
+            with contextlib.suppress(TelegramBadRequest):
+                await query.bot.edit_message_reply_markup(
+                    chat_id=user_id, message_id=query.message_id,
+                    reply_markup=daily_card_kb(lang, False))
+        question = QUESTIONS_BY_ID.get(card["qid"]) if card else None
+        if not question:
+            await reply({"x": t("daily_expired", lang)})
+            return
+        res, data = card.get("res"), query.data
+
+        if data == "m":
+            await reply(res)
+            if not (res and res["m"]) or d.get("n", 0) >= daily.PER_DAY:
+                return
+            res["m"] = 0            # вторая кнопка подряд не пришлёт второй вопрос
+            daily_save(user_id, d)
+            await daily_show(query.bot, user_id, card)
+            try:
+                await daily_send(query.bot, user_id, silent=True)
+            except Exception as e:  # noqa: BLE001 — вернуть кнопку, сказать человеку
+                log.warning("вопрос дня: ещё один вопрос user=%s не ушёл: %s", user_id, e)
+                d = daily_load(user_id)
+                card = daily.find_card(d, mid=query.message_id)
+                card["res"]["m"] = 1
+                daily_save(user_id, d)
+                await daily_show(query.bot, user_id, card)
+                await query.bot.send_message(user_id, t("daily_try_later", lang))
+            return
+
+        if res is None and len(data) == 2 and data[0] == "a" and data[1].isdigit() \
+                and int(data[1]) < len(card["ord"]):
+            choice = int(data[1])
+            correct = card["ord"][choice] == question["answer"]
+            note, more = await daily_grade(user_id, d, card["qid"], correct)
+            record_results_batch(user_id, *(([card["qid"]], []) if correct else ([], [card["qid"]])))
+            res = card["res"] = daily.result(question, card["ord"], choice, note, more)
+            d["miss"] = 0
+            daily_save(user_id, d)
+            await reply(res)
+            await daily_show(query.bot, user_id, card)
+            return
+        await reply(res)            # «v» или повторный ответ: отдаём, что есть
+
+
+async def daily_show(bot: Bot, user_id: int, card: dict) -> None:
+    """Закрепить итог в самой карточке: он виден и после перезахода в чат."""
+    with contextlib.suppress(TelegramBadRequest):           # «message is not modified»
+        await bot.edit_message_widget_data(chat_id=user_id, message_id=card["mid"],
+                                           chat_data=daily.pack(card["res"]))
+
+
+async def daily_poll_answered(bot: Bot, user_id: int, poll_id: str, correct: bool) -> None:
+    async with daily_lock(user_id):
+        d = daily_load(user_id)
+        card = daily.find_card(d, pid=poll_id)
+        if not card or card.get("done"):
+            return
+        note, more = await daily_grade(user_id, d, card["qid"], correct)
+        card["done"], d["miss"] = 1, 0
+        daily_save(user_id, d)
+        lang = user_lang(user_id)
+        kb = InlineKeyboardMarkup(inline_keyboard=[[_btn(t("daily_more", lang), "dq:more")]])
+        await bot.send_message(user_id, note, reply_markup=kb if more else None,
+                               disable_notification=True)
+
+
+async def daily_edit(cb: CallbackQuery, text: str, kb: InlineKeyboardMarkup | None) -> None:
+    with contextlib.suppress(TelegramBadRequest):           # тот же текст или старое сообщение
+        await cb.message.edit_text(text, reply_markup=kb)
+
+
+@dp.message(Command("daily"))
+async def cmd_daily(message: Message) -> None:
+    lang = user_lang(message.from_user.id)
+    text, kb = daily_screen(daily_load(message.from_user.id), lang)
+    await message.answer(text, reply_markup=kb)
+
+
+@dp.callback_query(F.data.startswith("dq:"))
+async def cb_daily(cb: CallbackQuery) -> None:
+    user_id, lang = cb.from_user.id, user_lang(cb.from_user.id)
+    action, _, arg = cb.data[3:].partition(":")
+    await cb.answer()
+    async with daily_lock(user_id):
+        d = daily_load(user_id)
+        if action == "menu":
+            text, kb = daily_screen(d, lang)
+            await cb.message.answer(text, reply_markup=kb)
+        elif action == "no":
+            await daily_edit(cb, t("daily_declined", lang), None)
+        elif action == "time":
+            await daily_edit(cb, t("daily_pick_time", lang), daily_times_kb(lang))
+        elif action == "off":
+            d["on"] = False
+            d.pop("paused", None)
+            daily_save(user_id, d)
+            await daily_edit(cb, t("daily_turned_off", lang), None)
+        elif action in ("at", "resume", "kind"):
+            when = f"{arg[:2]}:{arg[2:]}" if action == "at" else d.get("time")
+            if when not in daily.TIMES:
+                return
+            if action == "kind":
+                d["poll"] = not d.get("poll")
+            else:
+                daily.set_time(d, when, daily.now_local())
+            daily_save(user_id, d)
+            await daily_edit(cb, *daily_screen(d, lang))
+        elif action in ("now", "more", "poll"):
+            sent = d.get("n", 0) if d.get("day") == daily.now_local().date().isoformat() else 0
+            if action == "poll":
+                # карточку не видно: тот же вопрос опросом и дальше только так
+                card = daily.find_card(d, mid=cb.message.message_id)
+                if not card or card.get("res") or card.get("pid"):
+                    return
+                d["poll"] = True
+                card["pid"] = await send_quiz(cb.bot, user_id, user_id,
+                                              QUESTIONS_BY_ID[card["qid"]], mode="daily")
+                daily_save(user_id, d)
+                with contextlib.suppress(TelegramBadRequest):
+                    await cb.message.delete()
+                return
+            if not d.get("on") or (sent if action == "now" else sent >= daily.PER_DAY):
+                return
+            try:
+                await daily_send(cb.bot, user_id, silent=True)
+            except Exception as e:  # noqa: BLE001
+                log.warning("вопрос дня: по кнопке user=%s не ушёл: %s", user_id, e)
+                await cb.message.answer(t("daily_try_later", lang))
+                return
+            if action == "more":
+                with contextlib.suppress(TelegramBadRequest):
+                    await cb.message.edit_reply_markup(reply_markup=None)
+            else:
+                await daily_edit(cb, *daily_screen(daily_load(user_id), lang))
+
+
+async def daily_tick(bot: Bot) -> None:
+    """Один проход: дописать отложенные ответы и прислать вопросы, кому пора."""
+    for user_id in list(DAILY_USERS):
+        try:
+            async with daily_lock(user_id):
+                d = daily_load(user_id)
+                while d.get("pending"):
+                    await daily_api().answer(user_id, *d["pending"][0])
+                    d["pending"].pop(0)
+                    daily_save(user_id, d)
+                if not daily.is_time(d, daily.now_local()):
+                    continue
+                if d.get("miss", 0) >= daily.MISS_LIMIT:
+                    d.update(on=False, paused=True)
+                    daily_save(user_id, d)
+                    lang = user_lang(user_id)
+                    await bot.send_message(
+                        user_id, t("daily_paused", lang), disable_notification=True,
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                            [_btn(t("daily_resume", lang), "dq:resume")],
+                            [_btn(t("daily_off", lang), "dq:off")]]))
+                    continue
+                await daily_send(bot, user_id)
+            await asyncio.sleep(0.05)       # лимит Telegram — 30 сообщений в секунду
+        except TelegramRetryAfter as e:
+            await asyncio.sleep(e.retry_after)
+        except Exception as e:  # noqa: BLE001 — один человек не должен остановить остальных
+            log.warning("вопрос дня: user=%s: %s: %s", user_id, type(e).__name__, e)
+
+
+async def daily_loop(bot: Bot) -> None:
+    daily_scan()
+    log.info("вопрос дня: включён у %d", len(DAILY_USERS))
+    while True:
+        await daily_tick(bot)
+        await asyncio.sleep(DAILY_TICK)
 
 
 # ──────────────────────────── Иллюстрации ────────────────────────────
@@ -2082,7 +2425,11 @@ async def main() -> None:
             log.info("Menu button → Mini App: %s", WEBAPP_HOME_URL)
         except Exception as e:
             log.warning("Не удалось установить menu button: %s", e)
-    await dp.start_polling(bot)
+    daily_task = asyncio.create_task(daily_loop(bot))
+    try:
+        await dp.start_polling(bot)
+    finally:
+        daily_task.cancel()
 
 
 if __name__ == "__main__":
