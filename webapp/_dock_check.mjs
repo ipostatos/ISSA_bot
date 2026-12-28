@@ -15,7 +15,8 @@ import {
 } from './dock3d/lines.js'
 import { lightSectors, resolutionScale } from './dock3d/scene.js'
 import { conditions, sampleWaves } from './dock3d/dynamics.js'
-import { Batch } from './dock3d/model.js'
+import { Batch, vessel } from './dock3d/model.js'
+import { Vector3 } from './vendor/three/three.module.min.js'
 import { atmosphere } from './dock3d/sea.js'
 
 const cfg = { windKn: 0, windDir: 0, curKn: 0, curDir: 0, wx: 'clear' }
@@ -436,4 +437,67 @@ assert.deepEqual(right.seen, [2])
 assert.equal(helmsman.thrusterDir, 0)
 console.log(
   'dock OK: независимые указатели, сброс жестов и подруливающего устройства.',
+)
+
+// Test the rendered model transforms without a WebGL context. Only the nameplate
+// and cockpit display need a canvas. Inspect the values sent to the latter.
+const readouts = []
+const ctx2d = {
+  fillText: (text) => readouts.push(text),
+  fillRect() {},
+  beginPath() {},
+  moveTo() {},
+  lineTo() {},
+  fill() {},
+}
+globalThis.document = { createElement: () => ({ getContext: () => ctx2d }) }
+try {
+  for (cfg.hull of ['sail', 'cat', 'pow']) {
+    cfg.scen = 'alongside'
+    const s = newSim()
+    const { boat, wheels, crew, station, gear, updateHelm } = vessel(
+      s.hull,
+      0x3278cf,
+    )
+    const levers = boat.children.filter((m) => m.name === 'throttle')
+    const forearms = crew.children.filter((m) => m.name === 'forearm')
+    assert.equal(wheels.length, cfg.hull === 'sail' ? 2 : 1)
+    assert.equal(gear.length, s.hull.twin ? 2 : 1)
+    assert.equal(levers.length, gear.length)
+    assert.equal(gear[0].name, s.hull.vector ? 'outboard' : 'rudder')
+    assert.equal(forearms.length, 2)
+    assert.equal(crew.position.y, station.deck)
+    s.psi = -Math.PI
+    s.u = 0.5144
+    s.thr = [0.5, -0.5]
+    readouts.length = 0
+    for (const degrees of [0, -35, -5, 5, 35, 0]) {
+      s.rud = (degrees * Math.PI) / 180
+      s.time += 0.2
+      updateHelm(s, true)
+      boat.updateMatrixWorld(true)
+      for (const w of wheels) assert.equal(w.rotation.z, -s.rud * 7)
+      for (const item of gear) assert.equal(item.rotation.y, s.rud)
+      assert.ok(levers[0].rotation.x < 0)
+      if (s.hull.twin) assert.ok(levers[1].rotation.x > 0)
+      for (const arm of forearms) {
+        const hand = arm.localToWorld(new Vector3(0, 0.33, 0))
+        const rim = wheels.at(-1).worldToLocal(hand)
+        assert.ok(Math.abs(rim.z) < 0.001, cfg.hull + ' grip plane')
+        assert.ok(
+          Math.abs(Math.hypot(rim.x, rim.y) - station.r) < 0.001,
+          cfg.hull + ' grip radius',
+        )
+      }
+    }
+    assert.ok(readouts.includes('270°') && readouts.includes('1.0'))
+    s.time += 0.2
+    updateHelm(s, true) // Same numbers: no redundant redraw.
+    assert.equal(readouts.filter((t) => t === 'HDG').length, 6)
+  }
+} finally {
+  delete globalThis.document
+}
+console.log(
+  'dock OK: штурвалы, хват рук, перекладка руля, рычаги и приборы всех трёх судов.',
 )

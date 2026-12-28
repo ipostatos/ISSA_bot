@@ -1,8 +1,8 @@
 import { attachment, force } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
-import { vessel } from './model.js?v=2'
-import { harbor } from './harbor.js?v=2'
-import { sea, atmosphere } from './sea.js?v=2'
+import { vessel } from './model.js?v=3'
+import { harbor } from './harbor.js?v=3'
+import { sea, atmosphere } from './sea.js?v=3'
 import { conditions, sampleWaves } from './dynamics.js'
 
 const { clamp } = T.MathUtils
@@ -202,7 +202,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
   const neighbours = world.children.filter((obj) => obj.userData.mooring)
   const pose = {}
   const css = getComputedStyle(document.documentElement)
-  const { boat, crew, wheels, updateFenders, updateFlag } = vessel(
+  const { boat, crew, station, updateHelm, updateFenders, updateFlag } = vessel(
     hull,
     new T.Color(css.getPropertyValue('--accent').trim()).getHex(),
   )
@@ -294,12 +294,13 @@ export function createView(canvas, marker, sim, cfg, poly) {
     }
     point.x = e.clientX
     point.y = e.clientY
-    if (pinch) zoom = clamp((zoom * before) / span(), 0.64, 1.65)
+    if (pinch)
+      zoom = clamp((zoom * before) / span(), mode < 2 ? 0.18 : 0.64, 1.65)
     dirty = true
   }
   canvas.onlostpointercapture = (e) => fingers.delete(e.pointerId)
   canvas.onwheel = (e) => {
-    zoom = clamp(zoom + e.deltaY * 0.001, 0.64, 1.65)
+    zoom = clamp(zoom + e.deltaY * 0.001, mode < 2 ? 0.18 : 0.64, 1.65)
     dirty = true
   }
   function render(s, dt, showRadius) {
@@ -354,7 +355,7 @@ export function createView(canvas, marker, sim, cfg, poly) {
     boat.rotation.set(m.pitch, -heading, m.roll + m.heel - s.r * 0.085, 'YXZ')
     updateFenders(m.fenders)
     updateFlag?.(s)
-    wheels.forEach((w) => (w.rotation.z = -s.rud * 7))
+    updateHelm(s, mode === 2 || (!onboard && zoom < 0.66))
     cables.forEach((cable, i) => {
       const line = s.lines[i]
       cable.visible = !!line
@@ -412,29 +413,35 @@ export function createView(canvas, marker, sim, cfg, poly) {
     // Cockpit view is inside the light sectors. Do not shine them at the helm.
     lights?.(Math.PI - orbit - heading, s.lines, onboard)
     camera.fov = onboard
-      ? clamp((aft ? 86 : 76) * zoom, 45, 102)
+      ? clamp((aft ? 86 : portrait ? 84 : 72) * zoom, 45, 102)
       : portrait
         ? 55
         : 49
     camera.updateProjectionMatrix()
     if (onboard) {
-      // Look over the port wheel on the yacht, clear of the flagstaff.
-      const offset = aft
-        ? hull.twin || hull.vector
-          ? 0
-          : -0.8
-        : crew.position.x
+      // Keep the wheel and the horizon visible together.
+      const offset = aft ? (hull.twin || hull.vector ? 0 : -0.8) : station.x
       camera.position
         .set(
           offset,
-          hull.twin ? 3.29 : hull.vector ? 2.54 : 2.8,
-          crew.position.z + (aft ? 0.2 : 0),
+          aft
+            ? hull.twin
+              ? 3.29
+              : hull.vector
+                ? 2.54
+                : 2.8
+            : station.deck + 1.6,
+          aft
+            ? crew.position.z + 0.2
+            : station.z +
+                (hull.vector ? 0.84 : hull.twin ? 1.06 : 1.17) -
+                (portrait ? 0 : 0.14),
         )
         .applyQuaternion(boat.quaternion)
         .add(boat.position)
       camera.rotation.set(
         clamp(
-          (aft ? -0.48 : -0.19) -
+          (aft ? -0.48 : portrait ? -0.29 : -0.32) -
             tilt +
             0.48 * boat.rotation.x * Math.cos(orbit + heading),
           -1.54,
@@ -446,14 +453,22 @@ export function createView(canvas, marker, sim, cfg, poly) {
       )
     } else {
       const elevation = clamp((portrait ? 0.345 : 0.32) + tilt, 0.112, 1.54)
-      const d =
+      const radiusAtZoom =
         (portrait ? Math.max(23, ((mode === 0 ? 12.4 : 10) * h) / w) : 18) *
         zoom *
         (hull.twin ? 1.19 : hull.vector ? 0.78 : 1)
+      // At close range orbit the skipper, instead of diving into the cabin.
+      const close = 1 - T.MathUtils.smoothstep(zoom, 0.18, 0.66)
+      const d = T.MathUtils.lerp(radiusAtZoom, portrait ? 2.45 : 2.1, close)
+      p.set(station.x, station.deck + 1.1, station.z + 0.32)
+        .applyQuaternion(boat.quaternion)
+        .add(boat.position)
       camera.position.set(
-        s.x + d * Math.cos(elevation) * Math.sin(orbit),
-        d * Math.sin(elevation) + 0.9,
-        s.y + d * Math.cos(elevation) * Math.cos(orbit),
+        T.MathUtils.lerp(s.x, p.x, close) +
+          d * Math.cos(elevation) * Math.sin(orbit),
+        d * Math.sin(elevation) + T.MathUtils.lerp(0.9, p.y, close),
+        T.MathUtils.lerp(s.y, p.z, close) +
+          d * Math.cos(elevation) * Math.cos(orbit),
       )
       camera.rotation.set(
         -elevation + (portrait ? (h < 690 ? -0.03 : 0.009) : 0.012),

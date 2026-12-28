@@ -1,5 +1,5 @@
 import * as T from '../vendor/three/three.module.min.js'
-import { random } from './model.js?v=2'
+import { random } from './model.js?v=3'
 function noise() {
   const n = 256,
     raw = new Uint8Array(n * n * 4),
