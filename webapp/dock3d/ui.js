@@ -151,7 +151,7 @@ var dockView = (function () {
       notice('dockLoading', 0)
       try {
         const [scene, ropes] = await Promise.all([
-          import('./scene.js?v=4'),
+          import('./scene.js?v=5'),
           import('./lines.js'),
         ])
         if (token !== request) return

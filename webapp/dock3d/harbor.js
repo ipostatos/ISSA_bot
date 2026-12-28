@@ -1,6 +1,6 @@
 import { cleats } from './lines.js'
 import * as T from '../vendor/three/three.module.min.js'
-import { Batch, random, visitor } from './model.js?v=2'
+import { Batch, random, visitor } from './model.js?v=3'
 
 // Soft halos share one tiny texture and one draw per group of lamps.
 function halos() {

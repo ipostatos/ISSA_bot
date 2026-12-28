@@ -1,3 +1,4 @@
+import { helm } from './helm.js?v=1'
 import * as T from '../vendor/three/three.module.min.js'
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js'
 const V = T.Vector3
@@ -121,7 +122,8 @@ export class Batch {
     return m
   }
 }
-const white = 0xfaf9ef,
+const rubber = 0x17202b,
+  white = 0xfaf9ef,
   trim = 0x006f71,
   steel = 0xa7b4bd,
   glass = 0x10283b,
@@ -277,8 +279,8 @@ export function yacht(detail = true, stripe = trim) {
     m.rod(steel, [s * 0.93, 2, -1.76], [s * 0.93, 2, 1.49], 0.026)
     for (const z of [-1.76, 0, 1.49])
       m.cyl(steel, s * 0.93, 1.97, z, 0.02, 0.02, 0.096)
-    b.round(white, s, 1.38, 3.08, 0.57, 0.45, 2.65, 0.095)
-    b.round(0xe4d7bf, s * 0.94, 1.61, 3.05, 0.52, 0.085, 2.51, 0.036)
+    b.round(white, s, 1.38, 2.66, 0.57, 0.45, 1.81, 0.095)
+    b.round(0xe4d7bf, s * 0.94, 1.61, 2.63, 0.52, 0.085, 1.67, 0.036)
     b.round(white, s * 1.285, 1.51, 3.07, 0.23, 0.69, 2.77, 0.094)
     b.box(teak, s * 1.287, 1.865, 3.05, 0.17, 0.035, 2.45)
     for (const [x, y, z] of [
@@ -290,33 +292,10 @@ export function yacht(detail = true, stripe = trim) {
       b.cyl(glass, x, y + 0.198, z, 0.127, 0.127, 0.063)
       m.cyl(steel, x, y + 0.23, z, 0.07, 0.07, 0.019)
     }
-    b.round(white, s * 1.03, 1.34, 5.33, 0.84, 0.38, 0.53, 0.065)
-    b.box(teak, s * 1.03, 1.54, 5.33, 0.796, 0.035, 0.47)
+    b.round(white, s * 1.03, 1.34, 5.447, 0.84, 0.38, 0.288, 0.065)
+    b.box(teak, s * 1.03, 1.54, 5.447, 0.796, 0.035, 0.267)
     m.rod(steel, [s * 1.5, 1.84, 5.55], [s * 0.64, 1.84, 5.55], 0.024)
     m.rod(steel, [s * 0.64, 1.16, 5.55], [s * 0.64, 1.84, 5.55], 0.023)
-    if (detail) {
-      b.round(white, s * 0.794, 1.51, 4.36, 0.31, 0.71, 0.36, 0.076)
-      b.round(stripe, s * 0.794, 1.89, 4.36, 0.34, 0.18, 0.28, 0.05)
-      b.box(0x6ab6cb, s * 0.794, 1.91, 4.504, 0.235, 0.097, 0.022)
-      const wheel = new Batch()
-      wheel.add(new T.TorusGeometry(0.466, 0.031, 7, 48), glass, 0, 0, 0)
-      for (let i = 0; i < 6; i++)
-        wheel.rod(
-          steel,
-          [0, 0, 0],
-          [
-            0.46 * Math.cos((i * Math.PI) / 3),
-            0.46 * Math.sin((i * Math.PI) / 3),
-            0,
-          ],
-          0.014,
-        )
-      wheel.ball(steel, 0, 0, 0, 0.082, 0.082, 0.072)
-      const obj = wheel.build()
-      obj.position.set(s * 0.794, 1.67, 4.61)
-      obj.name = 'wheel'
-      group.add(obj)
-    }
   }
   b.round(white, 0, 0.265, 5.82, 2.96, 0.14, 0.49, 0.068)
   for (let i = 0; i < 5; i++)
@@ -430,56 +409,6 @@ export function visitor(stripe) {
   return b.build()
 }
 
-// A standing helmsman. Coordinates are relative to the starboard wheel.
-export function skipper() {
-  const b = new Batch(),
-    navy = 0x1b2b42,
-    skin = 0xc38660,
-    red = 0xff6419,
-    shirt = 0xf5f2e7
-  for (const s of [-1, 1]) {
-    const hip = [s * 0.105, 2.01, 0],
-      knee = [s * 0.128, 1.63, -0.06],
-      heel = [s * 0.16, 1.266, 0.034 * s]
-    b.rod(navy, hip, knee, 0.112, 10, 0.083)
-    b.ball(navy, ...knee, 0.085, 0.092, 0.084)
-    b.rod(navy, knee, heel, 0.081, 10, 0.057)
-    b.ball(white, heel[0], 1.22, heel[2] - 0.067, 0.077, 0.061, 0.137)
-    b.ball(0x9b7856, heel[0], 1.19, heel[2] - 0.067, 0.078, 0.024, 0.139)
-    const shoulder = [s * 0.196, 2.512, -0.062],
-      elbow = [s * 0.291, 2.22, -0.16],
-      wrist = [s * 0.293, 2.048, -0.42]
-    b.ball(shirt, ...shoulder, 0.097, 0.097, 0.102)
-    b.rod(shirt, shoulder, [s * 0.252, 2.338, -0.113], 0.099, 10, 0.084)
-    b.rod(skin, [s * 0.252, 2.338, -0.113], elbow, 0.065, 10, 0.052)
-    b.ball(skin, ...elbow, 0.055, 0.055, 0.055)
-    b.rod(skin, elbow, wrist, 0.058, 10, 0.038)
-    b.ball(skin, ...wrist, 0.051, 0.056, 0.076)
-    b.rod(
-      red,
-      [s * 0.116, 2.32, -0.043],
-      [s * 0.14, 2.59, -0.068],
-      0.092,
-      10,
-      0.069,
-    )
-  }
-  b.ball(navy, 0, 2.017, 0, 0.209, 0.152, 0.151)
-  b.ball(shirt, 0, 2.29, -0.042, 0.216, 0.338, 0.156)
-  b.ball(red, 0, 2.387, -0.044, 0.24, 0.286, 0.173)
-  b.round(red, 0, 2.375, 0.044, 0.39, 0.395, 0.185, 0.07, 0.095)
-  b.box(navy, 0, 2.261, 0.135, 0.38, 0.041, 0.018, 0.095)
-  b.box(0xefe9d8, 0, 2.475, 0.128, 0.194, 0.029, 0.022, 0.095)
-  b.cyl(skin, 0, 2.652, -0.08, 0.079, 0.086, 0.165)
-  b.ball(skin, 0, 2.769, -0.106, 0.108, 0.145, 0.122)
-  b.ball(0x4c3227, 0, 2.794, -0.058, 0.113, 0.11, 0.099)
-  b.ball(navy, 0, 2.864, -0.103, 0.123, 0.082, 0.14)
-  b.ball(navy, 0, 2.843, -0.212, 0.124, 0.016, 0.099)
-  const obj = b.build()
-  obj.position.set(0.794, 0, 5.048)
-  return obj
-}
-
 // Motor launch and sailing catamaran. Local bow points along -Z.
 // Hull beam and length come directly from the simulation.
 function launch(hull, colour) {
@@ -489,94 +418,183 @@ function launch(hull, colour) {
     B = hull.B
   const z = (f) => L * f
   const half = twin ? 0.675 : B / 2
+  // Stations are fractions of length and local half-beam. A raked stem
+  // and a rising sheer distinguish the planing hull from the cat's fine bows.
   const frames = [
-    [-0.5, 0.032],
-    [-0.44, 0.52],
-    [-0.32, 0.81],
-    [-0.13, 0.97],
+    [-0.5, 0.006],
+    [-0.475, twin ? 0.245 : 0.34],
+    [-0.44, twin ? 0.401 : 0.541],
+    [-0.386, twin ? 0.594 : 0.737],
+    [-0.32, twin ? 0.76 : 0.862],
+    [-0.23, twin ? 0.904 : 0.951],
+    [-0.13, 0.986],
     [0.12, 1],
-    [0.48, 0.93],
+    [0.32, 0.979],
+    [twin ? 0.43 : 0.48, 0.93],
   ]
   const deck = twin ? 1.31 : 0.98
+  const lift = (f) =>
+    (twin ? 0.085 : 0.237) * Math.max(0, (-0.13 - f) / 0.37) ** 2
+  const layers = [
+    [-0.32, twin ? 0.56 : 0.27, colour],
+    [0.035, 0.775, colour],
+    [0.092, 0.816, white],
+    [deck * 0.48, 0.924, white],
+    [deck - 0.18, 0.989, colour],
+    [deck - 0.119, 1, white],
+    [deck - 0.048, 1, rubber],
+    [deck - 0.024, 1.004, white],
+    [deck, 1, teak],
+  ]
+  const end = frames.at(-1)[0]
   for (const x of twin ? [-B / 2 + half, B / 2 - half] : [0]) {
     for (let i = 1; i < frames.length; i++) {
       const [a, u] = frames[i - 1],
         [d, v] = frames[i]
-      const layers = [
-        [-0.28, 0.6, colour],
-        [0.12, 0.8, white],
-        [deck - 0.22, 0.97, colour],
-        [deck - 0.15, 1, white],
-        [deck, 1, teak],
-      ]
       for (const s of [-1, 1]) {
-        for (let j = 1; j < layers.length; j++) {
-          const pt = (f, w, k) => [
-            x + s * half * w * layers[k][1],
-            layers[k][0],
-            z(f),
+        const pt = (f, w, k) => {
+          const [y, beam] = layers[k]
+          const height = Math.max(0, y / deck)
+          return [
+            x + s * half * w * beam,
+            y + lift(f) * height,
+            z(f) + lift(f) * (1 - height) * 2.65,
           ]
-          b.face(
-            layers[j - 1][2],
-            pt(a, u, j - 1),
-            pt(d, v, j - 1),
-            pt(d, v, j),
-            pt(a, u, j),
-          )
         }
-        b.face(
-          teak,
-          [x, deck, z(a)],
-          [x + s * half * u, deck, z(a)],
-          [x + s * half * v, deck, z(d)],
-          [x, deck, z(d)],
-        )
+        for (let j = 1; j < layers.length; j++) {
+          const p = pt(a, u, j - 1),
+            q = pt(d, v, j - 1),
+            r = pt(d, v, j),
+            t = pt(a, u, j)
+          b.face(layers[j - 1][2], p, q, r, t)
+          if (d === end) b.face(white, q, r, [x, r[1], r[2]], [x, q[1], q[2]])
+          if (i === 1) b.face(white, p, t, [x, t[1], t[2]], [x, p[1], p[2]])
+          if (j === 4 && a >= -0.23 && d <= 0.32) {
+            // Tint follows the hull panel, including its flare and taper.
+            const windowAt = (k, l) => {
+              const out = []
+              for (let axis = 0; axis < 3; axis++)
+                out.push(
+                  (1 - l) * (p[axis] * (1 - k) + q[axis] * k) +
+                    l * (t[axis] * (1 - k) + r[axis] * k),
+                )
+              out[0] += s * 0.009
+              return out
+            }
+            const n = d - a > 0.21 ? 2 : 1
+            for (let w = 0; w < n; w++)
+              b.face(
+                glass,
+                windowAt((w + 0.12) / n, 0.24),
+                windowAt((w + 0.89) / n, 0.24),
+                windowAt((w + 0.89) / n, 0.73),
+                windowAt((w + 0.18) / n, 0.73),
+              )
+          }
+        }
+        const top = layers.length - 1
+        b.face(teak, pt(a, 0, top), pt(a, u, top), pt(d, v, top), pt(d, 0, top))
+        b.rod(steel, pt(a, u, top), pt(d, v, top), 0.019)
       }
     }
-    b.box(white, x, deck / 2, z(0.48), half * 1.83, deck, 0.025)
-    b.box(teak, x, 0.32, z(0.489), half * 1.8, 0.09, 0.16)
-    for (const s of [-1, 1])
-      for (const f of [-0.12, 0.08, 0.28]) {
-        b.box(
-          glass,
-          x + s * half * 0.962,
-          deck - 0.38,
-          z(f),
-          0.044,
-          0.18,
-          L * 0.129,
-        )
-      }
+    if (!twin) b.box(teak, x, 0.32, z(0.489), half * 1.8, 0.09, 0.16)
+    const windlass = twin ? -0.385 : -0.402
+    b.cyl(
+      steel,
+      x,
+      deck + lift(windlass) + 0.066,
+      z(windlass),
+      0.086,
+      0.126,
+      0.132,
+      12,
+    )
+    b.cyl(
+      rubber,
+      x,
+      deck + lift(windlass) + 0.116,
+      z(windlass),
+      0.091,
+      0.091,
+      0.032,
+      12,
+    )
+    b.rod(
+      steel,
+      [x, deck + lift(windlass) + 0.076, z(windlass)],
+      [x, deck + lift(-0.5) + 0.047, z(-0.5)],
+      0.024,
+    )
   }
   for (const s of [-1, 1]) {
-    const rail = twin ? B / 2 - 0.16 : B / 2 - 0.13
-    for (const f of [-0.23, 0, 0.225, 0.45]) {
-      b.cyl(steel, s * rail, deck + 0.292, z(f), 0.019, 0.024, 0.585)
-      b.cyl(steel, s * (rail - 0.11), deck + 0.051, z(f), 0.065, 0.086, 0.102)
+    let prev
+    for (const [f, w] of frames) {
+      if (f === -0.5) continue
+      const x = s * ((twin ? B / 2 - half : 0) + half * w - 0.081)
+      const y = deck + lift(f)
+      const post = [x, y + 0.58, z(f)]
+      if (prev) {
+        b.rod(steel, prev, post, 0.021)
+        if (twin)
+          b.rod(
+            steel,
+            [prev[0], prev[1] - 0.285, prev[2]],
+            [x, y + 0.295, z(f)],
+            0.009,
+          )
+      }
+      if (f !== -0.44 && f !== -0.32) {
+        b.rod(steel, [x, y, z(f)], post, 0.017, 7)
+        b.cyl(steel, x, y + 0.027, z(f), 0.036, 0.054, 0.054, 8)
+      }
+      prev = post
     }
-    b.rod(
-      steel,
-      [s * rail, deck + 0.58, z(-0.23)],
-      [s * rail, deck + 0.58, z(0.45)],
-      0.022,
-    )
-    b.rod(
-      steel,
-      [s * rail, deck + 0.58, z(-0.23)],
-      [s * (twin ? rail - 0.56 : 0.12), deck + 0.58, z(-0.482)],
-      0.021,
-    )
   }
   if (twin) {
     b.round(white, 0, 1.08, 0.72, B - 1, 0.46, L * 0.71, 0.11)
     b.box(teak, 0, 1.314, 1.12, B - 1.1, 0.015, L * 0.63)
     for (let i = -22; i <= 22; i++)
       b.box(steel, i * 0.101, 1.23, z(-0.35), 0.014, 0.016, 2.54)
+    for (let i = 0; i < 20; i++)
+      b.box(steel, 0, 1.228, -3.3 - i * 0.102, 4.49, 0.012, 0.014)
     b.rod(steel, [-2.53, 1.29, z(-0.46)], [2.53, 1.29, z(-0.46)], 0.091)
+    // Raised starboard helm and steps to the bridge deck.
+    b.round(white, 1.77, 1.61, 3.245, 1.24, 0.59, 1.27, 0.046)
+    b.box(teak, 1.77, 1.917, 3.245, 1.2, 0.026, 1.23)
+    for (let i = 0; i < 2; i++) {
+      b.box(
+        white,
+        1.023 - i * 0.245,
+        1.425 - i * 0.05,
+        3.442,
+        0.257,
+        0.548 - i * 0.28,
+        0.756,
+      )
+      b.box(
+        teak,
+        1.023 - i * 0.245,
+        1.708 - i * 0.19,
+        3.442,
+        0.251,
+        0.027,
+        0.75,
+      )
+    }
     b.round(white, 0, 1.73, -0.081, 4.76, 0.86, 4.79, 0.32)
     b.round(glass, 0, 2.347, -0.12, 4.58, 0.81, 4.56, 0.29)
     b.round(white, 0, 2.794, -0.11, 4.78, 0.208, 4.7, 0.1)
+    b.box(steel, -0.22, 2.025, 2.31, 1.76, 1.405, 0.047)
+    b.box(glass, -0.22, 2.025, 2.347, 1.67, 1.349, 0.031)
+    b.box(steel, -0.22, 2.025, 2.371, 0.034, 1.35, 0.032)
+    b.rod(steel, [-0.315, 1.92, 2.394], [-0.315, 2.18, 2.394], 0.021)
+    for (const x of [-1.97, -1.47, 0.96, 1.48, 1.97])
+      b.box(white, x, 2.383, 2.155, 0.054, 0.673, 0.05)
     for (const s of [-1, 1]) {
+      for (const pos of [-1.59, -0.18, 1.26])
+        b.box(white, s * 2.293, 2.36, pos, 0.047, 0.68, 0.054)
+      b.rod(steel, [s * 2.536, 1.32, 3.7], [s * 2.536, 2.115, 3.7], 0.025)
+      b.rod(steel, [s * 2.536, 2.115, 3.7], [s * 2.536, 2.115, 2.34], 0.025)
       b.round(glass, s * 1.13, 2.915, -0.77, 1.2, 0.06, 0.82, 0.028)
       b.round(white, s * 1.55, 1.58, 4.22, 1.58, 0.56, 0.63, 0.1)
       b.round(colour, s * 1.55, 1.884, 4.22, 1.56, 0.1, 0.61, 0.05)
@@ -585,26 +603,165 @@ function launch(hull, colour) {
     }
     b.cyl(steel, 0, 8.94, -0.88, 0.071, 0.11, 12.16)
     b.rod(white, [0, 1.3, -5.22], [0, 15, -0.88], 0.043)
-    b.rod(colour, [0, 3.8, -0.88], [0, 3.8, 3.72], 0.207, 12)
+    b.rod(steel, [0, 3.535, -0.88], [0, 3.535, 3.72], 0.068, 10)
+    b.round(colour, 0, 3.79, 1.42, 0.396, 0.421, 4.6, 0.184)
+    for (const z of [-0.61, 0.71, 2.1, 3.48])
+      b.round(0x204363, 0, 3.79, z, 0.4, 0.425, 0.069, 0.03)
+    b.rod(steel, [0, 3.59, 3.69], [0, 14.95, -0.88], 0.011)
+    for (const side of [-1, 1]) {
+      b.rod(
+        steel,
+        [side * 1.971, 2.994, -2.047],
+        [side * 1.971, 2.994, 1.938],
+        0.019,
+      )
+      for (const z of [-2.047, 0, 1.938])
+        b.cyl(steel, side * 1.971, 2.945, z, 0.019, 0.027, 0.099, 7)
+    }
     b.rod(steel, [-1.81, 8, -0.88], [1.81, 8, -0.88], 0.031)
   } else {
-    b.round(white, 0, 1.08, -1.23, 1.95, 0.28, 2.16, 0.128)
+    b.round(white, 0, 1.067, -1.23, 1.873, 0.292, 2.16, 0.128)
+    for (const s of [-1, 1]) {
+      b.rod(
+        steel,
+        [s * 0.767, 1.277, -1.992],
+        [s * 0.767, 1.277, -0.389],
+        0.021,
+      )
+      for (const z of [-1.992, -0.389])
+        b.cyl(steel, s * 0.767, 1.24, z, 0.021, 0.029, 0.08, 7)
+      for (let i = 0; i < 4; i++)
+        b.box(
+          0xdbc69e,
+          s * (0.109 + i * 0.186),
+          1.517,
+          3.12,
+          0.011,
+          0.014,
+          0.565,
+        )
+    }
     b.round(glass, 0, 1.225, -1.48, 0.64, 0.041, 0.56, 0.021)
     b.round(white, 0, 1.308, -0.06, 2.26, 0.68, 0.58, 0.13)
-    b.box(0x6097ab, 0, 1.89, -0.21, 2.12, 0.62, 0.05, 0.38)
+    // Open centre passage and framed wrap-around windshields.
+    for (const sign of [-1, 1]) {
+      b.box(0x467c94, sign * 0.635, 1.89, -0.21, 0.85, 0.62, 0.034, 0.38)
+      for (const edge of [0.211, 1.056])
+        b.rod(
+          steel,
+          [sign * edge, 1.605, -0.322],
+          [sign * edge, 2.182, -0.087],
+          0.019,
+        )
+      b.round(colour, sign * 0.61, 1.633, 1.93, 0.643, 0.118, 0.165, 0.04)
+      b.rod(
+        steel,
+        [sign * 1.056, 2.182, -0.087],
+        [sign * 1.153, 1.43, 0.95],
+        0.024,
+      )
+      b.round(white, sign * 0.859, 0.632, 3.813, 0.679, 0.099, 0.46, 0.042)
+      for (let i = 0; i < 5; i++)
+        b.box(teak, sign * 0.859, 0.687, 3.643 + i * 0.08, 0.59, 0.015, 0.069)
+    }
     b.rod(steel, [-1.06, 2.18, -0.087], [1.06, 2.18, -0.087], 0.032)
     for (const s of [-1, 1]) {
-      b.cyl(steel, s * 0.61, 1.24, 1.48, 0.065, 0.09, 0.55)
-      b.round(0xfaf3e3, s * 0.61, 1.55, 1.48, 0.68, 0.18, 0.66, 0.085)
-      b.round(white, s * 0.61, 1.77, 1.75, 0.68, 0.58, 0.19, 0.085)
+      b.cyl(steel, s * 0.61, 1.24, 1.67, 0.065, 0.09, 0.55)
+      b.round(0xfaf3e3, s * 0.61, 1.55, 1.67, 0.68, 0.18, 0.66, 0.085)
+      b.round(white, s * 0.61, 1.77, 1.94, 0.68, 0.58, 0.19, 0.085)
       b.round(white, s * 1.127, 1.207, 1.72, 0.24, 0.46, 3.3, 0.085)
     }
     b.round(white, 0, 1.221, 3.12, 2.23, 0.48, 0.69, 0.1)
     b.round(colour, 0, 1.45, 3.12, 2.1, 0.12, 0.59, 0.06)
-    b.round(glass, 0, 0.77, 3.86, 0.61, 1.12, 0.49, 0.136)
-    b.box(steel, 0, 1.148, 4.1, 0.32, 0.052, 0.021)
+    b.box(steel, 0, 0.61, 3.79, 0.402, 0.43, 0.194)
   }
+  // Caulk seams, aft mooring cleats and folding swim ladder.
+  for (let i = -10; i <= 10; i++) {
+    const x = i * (twin ? 0.247 : 0.113)
+    b.box(
+      0x815635,
+      x,
+      twin ? 1.324 : 0.983,
+      twin ? 3.39 : 1.961,
+      0.009,
+      0.005,
+      twin ? 2.54 : 3.34,
+    )
+  }
+  for (const side of [-1, 1]) {
+    const x = side * (B / 2 - 0.233),
+      dz = z(0.412)
+    for (const offset of [-0.058, 0.058])
+      b.cyl(steel, x, deck + 0.039, dz + offset, 0.024, 0.031, 0.072, 8)
+    b.rod(
+      steel,
+      [x, deck + 0.079, dz - 0.137],
+      [x, deck + 0.079, dz + 0.137],
+      0.021,
+    )
+    if (twin)
+      for (let j = 0; j < 3; j++) {
+        const x = side * 2.52,
+          dz = 5.1 + j * 0.235,
+          y = 1.065 - j * 0.289
+        b.box(white, x, y / 2, dz, 1.16, y, 0.269)
+        b.box(teak, x, y + 0.015, dz, 1.109, 0.032, 0.224)
+      }
+  }
+  const lx = twin ? -2.52 : -0.855,
+    lz = twin ? 5.754 : 4.05,
+    ly = twin ? 0.48 : 0.674
+  for (const dx of [-0.168, 0.168]) {
+    b.rod(
+      steel,
+      [lx + dx, ly + 0.06, lz - 0.326],
+      [lx + dx, ly + 0.06, lz],
+      0.023,
+    )
+    b.rod(steel, [lx + dx, ly + 0.06, lz], [lx + dx, ly - 0.39, lz], 0.023)
+  }
+  for (let i = 0; i < 3; i++)
+    b.box(steel, lx, ly - 0.172 * i, lz, 0.34, 0.032, 0.05)
   return b.build()
+}
+
+// Positive rudder moves the trailing edge to starboard. The motor launch
+// steers the entire leg, while the cat has a blade under each hull.
+function steeringGear(boat, hull, colour) {
+  const gear = []
+  for (const x of hull.twin ? [-2.525, 2.525] : [0]) {
+    const b = new Batch()
+    if (hull.vector) {
+      b.round(glass, 0, 0.984, 0.201, 0.616, 0.795, 0.67, 0.136)
+      b.round(colour, 0, 1.106, 0.201, 0.622, 0.073, 0.676, 0.03)
+      b.round(0x2a3c4a, 0, 1.349, 0.192, 0.503, 0.084, 0.545, 0.04)
+      for (let i = 0; i < 3; i++)
+        b.box(rubber, 0, 1.199 + i * 0.031, 0.534, 0.303, 0.019, 0.022)
+      b.rod(steel, [0, 0.78, 0.208], [0, -0.254, 0.255], 0.158, 10, 0.087)
+      b.box(glass, 0, -0.147, 0.233, 0.33, 0.043, 0.464)
+      b.rod(steel, [0, -0.28, 0.05], [0, -0.28, 0.454], 0.078, 12)
+      for (let i = 0; i < 3; i++) {
+        const a = (i * 2 * Math.PI) / 3
+        b.rod(
+          steel,
+          [0, -0.28, 0.418],
+          [0.16 * Math.sin(a), -0.28 + 0.16 * Math.cos(a), 0.404],
+          0.046,
+          6,
+          0.026,
+        )
+      }
+    } else {
+      b.cyl(steel, 0, 0.015, 0, 0.045, 0.045, 0.53)
+      b.box(0x142e41, 0, -0.602, 0.132, 0.075, 1.08, 0.495, -0.16)
+    }
+    const mesh = b.build()
+    mesh.position.set(x, 0, hull.vector ? 3.79 : hull.L * 0.409)
+    mesh.name = hull.vector ? 'outboard' : 'rudder'
+    gear.push(mesh)
+    boat.add(mesh)
+  }
+  return gear
 }
 
 // The stern pennant streams with apparent wind, including the motion
@@ -697,19 +854,16 @@ export function vessel(hull, colour) {
     sail.scale.set(hull.B / 3.74, 1, hull.L / 11.9)
     boat.add(sail)
   }
-  const crew = skipper()
-  if (hull.twin) crew.position.set(1.47, 0.16, 3.45)
-  else if (hull.vector) crew.position.set(0.61, -0.18, 0.81)
-  else crew.position.set(0.72, 0, 4.455)
-  boat.add(crew)
-  const wheels = []
-  boat.traverse((part) => {
-    if (part.name === 'wheel') wheels.push(part)
-  })
+  const controls = helm(boat, hull, Batch, colour)
+  const gear = steeringGear(boat, hull, colour)
   return {
     boat,
-    crew,
-    wheels,
+    ...controls,
+    gear,
+    updateHelm(s, onboard) {
+      controls.steer(s, onboard)
+      for (const item of gear) item.rotation.y = s.rud
+    },
     updateFenders: rigFenders(boat, hull),
     updateFlag: hull.twin || hull.vector ? null : pennant(boat, hull),
   }
