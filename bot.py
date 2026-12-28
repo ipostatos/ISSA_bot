@@ -566,6 +566,7 @@ async def send_quiz(
     question: dict,
     mode: str,
     is_exam: bool = False,
+    silent: bool = False,
 ) -> str:
     """Отправляет вопрос как нативный Telegram quiz-poll.
 
@@ -597,6 +598,7 @@ async def send_quiz(
         correct_option_ids=[correct_id],
         explanation=explanation or None,
         is_anonymous=False,
+        disable_notification=silent,
     )
     poll_id = msg.poll.id
     ACTIVE_POLLS[poll_id] = {
@@ -1265,7 +1267,7 @@ async def daily_send(bot: Bot, user_id: int, silent: bool = False) -> None:
             except (TelegramBadRequest, ValueError) as e:
                 log.warning("вопрос дня: карточка %s не ушла (%s), шлём опросом", qid, e)
         if "mid" not in card:
-            card["pid"] = await send_quiz(bot, user_id, user_id, question, mode="daily")
+            card["pid"] = await send_quiz(bot, user_id, user_id, question, mode="daily", silent=silent)
     except TelegramForbiddenError:
         log.info("вопрос дня: user=%s заблокировал бота, выключаем", user_id)
         d["on"] = False
@@ -1429,7 +1431,7 @@ async def cb_daily(cb: CallbackQuery) -> None:
                     return
                 d["poll"] = True
                 card["pid"] = await send_quiz(cb.bot, user_id, user_id,
-                                              QUESTIONS_BY_ID[card["qid"]], mode="daily")
+                                              QUESTIONS_BY_ID[card["qid"]], mode="daily", silent=True)
                 daily_save(user_id, d)
                 with contextlib.suppress(TelegramBadRequest):
                     await cb.message.delete()
