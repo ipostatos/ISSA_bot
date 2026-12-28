@@ -55,7 +55,12 @@
   .saved{ font-size:13px; line-height:1.4; color:var(--hint); margin:10px 0 0 }
   .foot{ margin-top:16px }
   @media (max-width:360px){ .chips{ font-size:12px; left:6px; right:6px } .chips span{ padding:4px 7px } .opt{ padding:6px 9px; font-size:13px } .seg button{ font-size:14px } }
-  @media (min-width:720px){
+  /* планшет стоя: карта во всю ширину, под ней вопросы и руль */
+  @media (min-width:720px) and (orientation:portrait){
+    .chart{ height:clamp(400px, calc(100svh - var(--tg-top, 0px) - 460px), 900px) }
+    .panel{ padding-top:16px }
+  }
+  @media (min-width:720px) and (orientation:landscape){
     main{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr); gap:24px; align-items:start }
     .panel{ padding-top:0 } .chart{ height:clamp(240px, calc(100svh - 150px), 640px) }
   }
