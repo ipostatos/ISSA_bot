@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title data-i18n="dockTitle">Швартовки · 2D / 3D</title>
-<link rel="stylesheet" href="theme.css?v=3">
+<link rel="stylesheet" href="theme.css?v=4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="nav.js?v=3"></script>
+<script src="nav.js?v=4"></script>
 <script src="i18n.dict.js?v=7"></script>
 <script src="i18n.js?v=3"></script>
 <script src="icons.js?v=3"></script>
@@ -83,6 +83,10 @@
 
   /* ── игра ── */
   body.playing{padding:0; overflow:hidden}
+  /* iPad на весь экран: сцена уходит под кнопки Telegram, приборы ниже них */
+  html.tg-full body.playing{padding:0}
+  html.tg-full body.playing::before{display:none}
+  html.tg-full :is(.hud,#windHud,#dmgWrap,#topBtns,#helmTools,#rigPanel,#approach){margin-top:var(--tg-top)}
   /* touch-action:none на ВСЮ игру: иначе второе касание (газ + подрулька
      одновременно) распознаётся как жест и получает pointercancel */
   #game{position:fixed; inset:0; display:flex; flex-direction:column; background:#0a1a2a;

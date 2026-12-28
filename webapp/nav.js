@@ -111,6 +111,26 @@
   if (!tg) return;
   try { tg.ready(); tg.expand(); } catch (e) {}
 
+  // Полный экран на iPad (Bot API 8.0). На телефоне не включаем: там приложение
+  // и так почти во весь экран, а кнопки Telegram легли бы поверх страницы.
+  // Планшет определяем по короткой стороне экрана: iPad mini 744, самый большой
+  // iPhone 440. Отступы под кнопки Telegram и ширину колонки задаёт theme.css
+  // через класс tg-full. Полный экран переживает переход между страницами
+  // (SDK помнит его в sessionStorage), поэтому повторно не запрашиваем.
+  function syncFullscreen() {
+    document.documentElement.classList.toggle("tg-full", !!tg.isFullscreen);
+  }
+  try {
+    var isPad = tg.platform === "ios" && Math.min(screen.width, screen.height) >= 700;
+    if (isPad && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0")) {
+      tg.onEvent("fullscreenChanged", syncFullscreen);
+      // ALREADY_FULLSCREEN: SDK сам поправит isFullscreen. UNSUPPORTED: остаёмся в окне.
+      tg.onEvent("fullscreenFailed", syncFullscreen);
+      syncFullscreen();
+      if (!tg.isFullscreen) tg.requestFullscreen();
+    }
+  } catch (e) {}
+
   var script = document.currentScript;
   var isHome = script && script.getAttribute("data-home") === "true";
 

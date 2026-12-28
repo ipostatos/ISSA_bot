@@ -155,3 +155,25 @@ body{
   border:1px solid var(--border); border-radius:999px; padding:4px 12px; cursor:pointer;
   line-height:1.2 }
 .lang-chip:active{ transform:scale(.97) }
+
+/* ── полный экран на iPad (класс tg-full ставит nav.js) ──
+   Кнопки Telegram лежат поверх страницы, поэтому сверху держим полосу фона
+   их высоты, а колонку текста не даём растянуть на весь планшет. */
+html.tg-full{
+  --tg-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+  --page-w:760px;
+}
+html.tg-full[data-wide]{ --page-w:1100px }
+html.tg-full body{
+  padding-top:calc(var(--tg-top) + 14px);
+  padding-left:max(16px,calc((100% - var(--page-w)) / 2));
+  padding-right:max(16px,calc((100% - var(--page-w)) / 2));
+}
+html.tg-full body::before{ content:""; position:fixed; top:0; left:0; right:0;
+  height:var(--tg-top); background:var(--bg); z-index:50; pointer-events:none }
+/* overflow-x:hidden на body делает его отдельной областью прокрутки, и липкая
+   шапка считает верхний отступ дважды. clip обрезает так же, но без этого. */
+@supports (overflow:clip){
+  html.tg-full body{ overflow-x:clip }
+  html.tg-full .search, html.tg-full .topbar{ top:var(--tg-top) }
+}
