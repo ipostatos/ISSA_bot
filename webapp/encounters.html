@@ -58,7 +58,13 @@
   .row .btn{ min-height:48px; padding:8px }
   .saved{ font-size:13px; line-height:1.4; color:var(--hint); margin:12px 0 0 }
   .foot{ margin-top:18px }
-  @media (min-width:720px){
+  /* планшет стоя: карта во всю ширину, вопрос под ней */
+  @media (min-width:720px) and (orientation:portrait){
+    .panel{ padding-top:16px }
+    .helm{ height:200px }
+    .chart{ height:clamp(300px, calc(100svh - var(--tg-top, 0px) - 640px), 760px) }
+  }
+  @media (min-width:720px) and (orientation:landscape){
     main{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr); gap:24px; align-items:start }
     .panel{ padding-top:4px }
     .helm{ height:clamp(118px, 24svh, 200px) }

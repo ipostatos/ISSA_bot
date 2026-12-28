@@ -14,7 +14,7 @@
 <script src="srs.js?v=4"></script>
 <script src="progress.js?v=3"></script>
 <script src="pl_progress.js?v=3"></script>
-<script src="heatmap.js?v=3"></script>
+<script src="heatmap.js?v=4"></script>
 <script src="badges.js?v=3"></script>
 <script src="icons.js?v=3"></script>
 <script src="sync.js?v=4"></script>
@@ -423,7 +423,7 @@ function render(){
     // heatmap активности (учитывает и польские ответы — они пишутся в Progress)
     if (window.Heatmap){
       document.getElementById("activityCard").classList.remove("hidden");
-      Heatmap.render(document.getElementById("heatmap"), { weeks: 18 });
+      Heatmap.render(document.getElementById("heatmap"));
     }
   }
 

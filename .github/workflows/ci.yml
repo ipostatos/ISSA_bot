@@ -181,6 +181,7 @@ jobs:
           node webapp/_buoys_check.mjs
           node webapp/_encounters_check.mjs
           node webapp/_mob_check.mjs
+          node webapp/_heatmap_check.mjs
           node webapp/_shapes_check.mjs
           node webapp/_sw_check.mjs
           node webapp/_dialogs_check.mjs
