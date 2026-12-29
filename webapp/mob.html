@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="theme.css?v=4">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="nav.js?v=4"></script>
-<script src="i18n.dict.js?v=8"></script>
+<script src="i18n.dict.js?v=11"></script>
 <script src="i18n.js?v=3"></script>
 <script src="migration.js?v=3"></script>
 <script src="srs.js?v=4"></script>
@@ -17,6 +17,7 @@
 <script src="icons.js?v=3"></script>
 <script src="boat.js?v=1"></script>
 <script src="mob_data.js?v=1"></script>
+<script src="mob_sail_data.js?v=1"></script>
 <style>
   :root{ --sea:#10283b; --grid:#1b3950; --me:#7cc0f5; --man:#ff9d4d; --yes:#6fd896; --no:#ff9a90 }
   .lite{ --sea:#d6e7f1; --grid:#c1d8e6; --me:#1767a6; --man:#c2410c; --yes:#1f6b3c; --no:#a32a22 }
@@ -49,6 +50,12 @@
   .seg{ display:grid; grid-template-columns:repeat(3,1fr); gap:7px }
   .seg button{ min-height:54px; padding:4px; border:1px solid var(--border); border-radius:12px; background:var(--card); font-size:15px; font-weight:600 }
   .seg button[aria-pressed="true"]{ background:#2f74b0; color:#fff; border-color:transparent }
+  .seg.two{ grid-template-columns:1fr 1fr } .seg.one{ grid-template-columns:1fr }
+  .seg button:disabled{ opacity:.7; cursor:default }
+  .sheets{ display:grid; grid-template-columns:2fr 1fr; gap:14px }
+  #mode{ margin-bottom:12px } #mode button{ min-height:44px }
+  .sailing h2{ min-height:0 } .steady{ min-height:104px }          /* подсказки разной длины не двигают руль под пальцем */
+  .more{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px } .more .btn{ min-height:50px; padding:6px 8px; font-size:15px; line-height:1.2 }
   .report{ list-style:none; margin:10px 0 0; padding:0; font-size:14px; line-height:1.35; display:grid; gap:5px }
   .report li{ display:flex; gap:8px } .report b{ color:var(--no) } .report .y b{ color:var(--yes) }
   #main{ min-height:50px; margin-top:12px }
@@ -62,7 +69,7 @@
   }
   @media (min-width:720px) and (orientation:landscape){
     main{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr); gap:24px; align-items:start }
-    .panel{ padding-top:0 } .chart{ height:clamp(240px, calc(100svh - 150px), 640px) }
+    .steady{ min-height:124px } .panel{ padding-top:0 } .chart{ height:clamp(240px, calc(100svh - 150px), 640px) }
   }
 </style>
 </head>
@@ -76,24 +83,35 @@
   <div class="chart" id="chart">
     <svg role="img" id="map">
       <path id="grid" stroke="var(--grid)" fill="none"/>
+      <path id="zones" fill="#5fd68c" opacity=".2"/>
+      <path id="ghost" stroke="var(--yes)" stroke-width="2.5" stroke-dasharray="7 6" stroke-linejoin="round" fill="none"/>
       <path id="trail" stroke="var(--me)" stroke-width="2" stroke-dasharray="2 5" fill="none" opacity=".8"/>
       <g id="mark"><path d="M-13 0H-5M5 0H13M0 -13V-5M0 5V13" stroke="var(--text)" stroke-width="2.5" stroke-linecap="round"/><text x="16" y="-8" font-size="12" font-weight="700" fill="var(--text)">MOB</text></g>
-      <g id="boat"><path d="M5.25 0C2.4 1.8 -1 1.8 -5.25 1.45V-1.45C-1 -1.8 2.4 -1.8 5.25 0Z" fill="var(--me)"/><path d="M1.4 -.7V.7H-2.7V-.7Z" fill="var(--sea)" opacity=".55"/><circle id="prop" cx="-6" r=".8" fill="#ff5a4e"/></g>
+      <g id="boat"><path d="M5.25 0C2.4 1.8 -1 1.8 -5.25 1.45V-1.45C-1 -1.8 2.4 -1.8 5.25 0Z" fill="var(--me)"/><path d="M1.4 -.7V.7H-2.7V-.7Z" fill="var(--sea)" opacity=".55"/><circle id="prop" cx="-6" r=".8" fill="#ff5a4e"/><g fill="none" stroke-width=".45" stroke-linecap="round"><path id="jib"/><path id="sail" stroke="var(--text)"/></g></g>
       <g id="man"><circle id="ring" cx="11" cy="7" r="6" fill="none" stroke="var(--text)" stroke-width="3.5"/><circle r="15" fill="none" stroke="var(--man)" stroke-width="2" opacity=".6"/><circle r="6" fill="var(--man)"/></g>
       <path id="arrow" d="M0 -20V18M-8 8L0 18L8 8" fill="none" stroke="var(--text)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <span class="wind" data-i18n="mobWind"></span>
-    <div class="chips"><span id="dist"></span><span id="speed"></span></div>
+    <div class="chips"><span id="dist"></span><span id="course" class="hidden"></span><span id="speed"></span></div>
   </div>
   <div class="panel">
-    <div aria-live="polite"><h2 id="title"></h2><p class="note" id="note"></p></div>
+    <div class="seg two" id="mode" role="group"></div>
+    <div aria-live="polite" id="words"><h2 id="title"></h2><p class="note" id="note"></p></div>
     <div class="opts" id="opts"></div>
     <div id="helm">
       <div class="lab" id="labR" data-i18n="dockRudder"></div><div class="seg" id="rud" role="group" aria-labelledby="labR"></div>
       <div class="lab" id="labG" data-i18n="mobEngine"></div><div class="seg" id="gear" role="group" aria-labelledby="labG"></div>
     </div>
+    <div id="deck">
+      <div class="lab" id="labS" data-i18n="dockRudder"></div><div class="seg" id="wheel" role="group" aria-labelledby="labS"></div>
+      <div class="sheets">
+        <div><div class="lab" id="labM" data-i18n="mobMain"></div><div class="seg two" id="sheet" role="group" aria-labelledby="labM"></div></div>
+        <div><div class="lab" id="labJ" data-i18n="mobJib"></div><div class="seg one" id="furl" role="group" aria-labelledby="labJ"></div></div>
+      </div>
+    </div>
     <ul class="report" id="report"></ul>
     <button class="btn" id="main" type="button"></button>
+    <div class="more" id="more"><button class="btn ghost" id="demo" type="button" data-i18n="mobDemo"></button><button class="btn ghost" id="other" type="button" data-i18n="mobOther"></button></div>
     <p class="saved" id="saved" data-i18n="encSaved"></p>
     <p class="foot" id="foot" data-i18n="mobFoot"></p>
   </div>
@@ -105,6 +123,8 @@ const $ = id => document.getElementById(id), t = (k, v) => I18N.t(k, v);
 const set = (id, a) => { for (const k in a) $(id).setAttribute(k, a[k]); };
 const vis = (id, on) => $(id).setAttribute("visibility", on ? "visible" : "hidden");
 const show = (id, on) => $(id).classList.toggle("hidden", !on);
+const W = window.MOB_SAIL;
+let mode = "motor";
 const RUSH = 1.3;                  // подход идёт чуть быстрее реального
 
 // step: intro → alarm → steer → (fail → steer) → lift → end
@@ -168,29 +188,38 @@ function hint(){
     : ahead && r.d < 20 && !turning ? "mobSlow" : "mobUpwind"));
 }
 
-function draw(){
-  const W = $("chart").clientWidth, H = $("chart").clientHeight, r = M.rel(S), seen = visible(r);
-  if (W < 100 || H < 130) return;       // экран ещё не разложен
-  const aim = seen ? [S.px, S.py] : S.mark || [S.x, S.y];
-  const z = Math.min(9, (W - 90) / (Math.abs(aim[0] - S.x) + 10), (H - 120) / (Math.abs(aim[1] - S.y) + 10));
-  const cx = (aim[0] + S.x) / 2, cy = (aim[1] + S.y) / 2;
-  const X = x => (W / 2 + (x - cx) * z).toFixed(1), Y = y => (H / 2 + (y - cy) * z).toFixed(1), at = (x, y) => `translate(${X(x)} ${Y(y)})`;
+// масштаб, в котором видны все точки, и сетка под них; null, пока экран не разложен
+function frame(pts, most){
+  const w = $("chart").clientWidth, H = $("chart").clientHeight;
+  if (w < 100 || H < 130) return null;
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const z = Math.min(most, (w - 90) / (x1 - x0 + 10), (H - 120) / (y1 - y0 + 10)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const X = x => (w / 2 + (x - cx) * z).toFixed(1), Y = y => (H / 2 + (y - cy) * z).toFixed(1), at = (x, y) => `translate(${X(x)} ${Y(y)})`;
   let g = 10 * z; while (g < 36) g *= 2;  // клетка не мельче 36 px, как далеко ни уйди
   const off = v => ((v % g) + g) % g;
   let grid = "";
-  for (let x = off(+X(0)); x < W; x += g) grid += `M${x.toFixed(1)} 0V${H}`;
-  for (let y = off(+Y(0)); y < H; y += g) grid += `M0 ${y.toFixed(1)}H${W}`;
+  for (let x = off(+X(0)); x < w; x += g) grid += `M${x.toFixed(1)} 0V${H}`;
+  for (let y = off(+Y(0)); y < H; y += g) grid += `M0 ${y.toFixed(1)}H${w}`;
   set("grid", { d: grid });
-  set("trail", { d: S.trail.length ? "M" + S.trail.map(q => X(q[0]) + " " + Y(q[1])).join("L") : "" });
+  set("arrow", { transform: `translate(${w - 24} 32)` });
+  return { z, X, Y, at, way: list => list && list.length ? "M" + list.map(q => X(q[0]) + " " + Y(q[1])).join("L") : "" };
+}
+const num = v => v.toFixed(1).replace(".", I18N.lang === "en" ? "." : ",");
+
+function draw(){
+  if (mode === "sail") return sailDraw();
+  const r = M.rel(S), seen = visible(r), f = frame([seen ? [S.px, S.py] : S.mark || [S.x, S.y], [S.x, S.y]], 9);
+  if (!f) return;
+  const { z, at } = f;
+  set("trail", { d: f.way(S.trail) });
   // издалека яхта крупнее масштаба, иначе её не видно
   set("boat", { transform: at(S.x, S.y) + ` rotate(${(S.psi / BOAT.DEG).toFixed(1)}) scale(${Math.max(z, 3.2).toFixed(2)})` });
-  vis("prop", M.gear(S) !== 0);
+  vis("prop", M.gear(S) !== 0); for (const id of ["zones", "ghost", "sail", "jib"]) set(id, { d: "" });
   set("man", { transform: at(S.px, S.py) }); vis("man", seen); vis("ring", seen && !!S.done.ring);
   vis("mark", !!S.mark); if (S.mark) set("mark", { transform: at(S.mark[0], S.mark[1]) });
-  set("arrow", { transform: `translate(${W - 24} 32)` });
   text("clock", clock());
   text("dist", seen ? t("mobDist", { m: Math.round(r.d) }) : t("mobUnseen"));
-  text("speed", t("mobSpeed", { k: M.knots(S).toFixed(1).replace(".", I18N.lang === "en" ? "." : ",") }));
+  text("speed", t("mobSpeed", { k: num(M.knots(S)) }));
   set("map", { "aria-label": $("dist").textContent + ". " + $("speed").textContent });
 }
 
@@ -201,7 +230,22 @@ function button(txt, go, done){
   b.onclick = go;
   return b;
 }
+// общая часть панели для обоих режимов
+const MODES = () => pick("mode", [["motor", "mobP0"], ["sail", "mobSails"]], mode, v => { mode = v; restart(); });
+function restart(){ cancelAnimationFrame(raf); if (mode === "sail") sailIntro(); else intro(); }
+const li = (txt, y) => { const e = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span"); e.className = y ? "y" : ""; b.textContent = y ? "✓" : "✕"; s.textContent = txt; e.append(b, s); return e; };
+function pick(id, list, cur, put){
+  $(id).replaceChildren(...list.map(([v, key]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = t(key); b.setAttribute("aria-pressed", String(cur === v));
+    b.onclick = () => { for (const o of $(id).children) o.setAttribute("aria-pressed", String(o === b)); haptic("select"); put(v); };
+    return b;
+  }));
+}
 function panel(){
+  for (const id of ["deck", "more", "course"]) show(id, false);
+  $("words").className = "";
+  show("mode", step === "intro"); if (step === "intro") MODES();
   const need = M.TODO.filter(a => !a.bad), r = M.rel(S);
   let title = "", note = "", opts = [], main = "", onMain = null;
   text("phase", t({ intro: "mobP0", alarm: "mobP1", steer: "mobP2", fail: "mobP2", lift: "mobP3", end: "mobP4" }[step]));
@@ -227,22 +271,110 @@ function panel(){
   show("saved", step === "end"); show("foot", step === "intro" || step === "end"); $("redo").style.visibility = step === "intro" ? "hidden" : "visible";
   if (step === "steer"){ segs(); hint(); }
   if (step === "end"){
-    const li = (txt, y) => { const e = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span"); e.className = y ? "y" : ""; b.textContent = y ? "✓" : "✕"; s.textContent = txt; e.append(b, s); return e; };
     const rows = need.map(a => S.done[a.id] ? li(a.t + ": " + t("mobSec", { n: S.done[a.id] }), true) : li(a.miss, false));
     if (S.errs) rows.push(li(t("mobErrs", { n: S.errs }), false));
     $("report").replaceChildren(...rows);
   }
 }
 function segs(){
-  const build = (id, list, cur, put) => $(id).replaceChildren(...list.map(([v, key]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = t(key); b.setAttribute("aria-pressed", String(cur === v));
-    b.onclick = () => { put(S, v); haptic("select"); for (const o of $(id).children) o.setAttribute("aria-pressed", String(o === b)); };
-    return b;
-  }));
-  build("rud", [[-1, "mobLeft"], [0, "mobMid"], [1, "mobRight"]], Math.sign(S.rudT), M.setRudder);
-  build("gear", [[-1, "mobAstern"], [0, "mobNeutral"], [1, "mobAhead"]], M.gear(S), M.setGear);
+  pick("rud", [[-1, "mobLeft"], [0, "mobMid"], [1, "mobRight"]], Math.sign(S.rudT), v => M.setRudder(S, v));
+  pick("gear", [[-1, "mobAstern"], [0, "mobNeutral"], [1, "mobAhead"]], M.gear(S), v => M.setGear(S, v));
 }
+
+// ───── Под парусом: быстрый возврат. Состояние A, шаги: intro → sail → hit | end
+let A, course = 0, demo = false, seenDemo = false, ghost = [], sailStep = "intro";
+const SAIL_RUSH = 1.5;             // у человека время идёт как есть
+const quizOn = q => !demo && !seenDemo && !graded.has(q);
+const ways = {};                   // образцовые пути: считаем один раз
+const bestWay = i => ways[i] || (ways[i] = W.best(i).trail);
+
+function sailIntro(){ cancelAnimationFrame(raf); A = W.begin(course, 0); demo = false; ghost = []; sailGo("intro"); }
+function sailGo(next){ sailStep = next; sailPanel(); sailDraw(); }
+function sailBegin(show){
+  A = W.begin(course, Math.random() * 100); demo = show;
+  if (show) seenDemo = true;         // ответ показали: дальше не засчитываем
+  ghost = []; sailGo("sail"); sailLoop();
+}
+function sailJudge(){
+  if (demo || seenDemo) return;
+  if (A.first) grade(W.Q.turn, A.first === "luff");
+  // гик засчитываем, только если грот травили: иначе выбирать было нечего
+  if (A.gybes && A.eased) grade(W.Q.gybe, !A.crash);
+}
+function sailLoop(){
+  cancelAnimationFrame(raf);
+  let last, debt = 0;
+  const tick = now => {
+    const close = W.rel(A).d < 25 && A.y > A.py + 4;
+    if (last !== undefined) debt += Math.min(.1, (now - last) / 1000) * (close ? 1 : SAIL_RUSH);
+    last = now;
+    for (; debt >= W.DT && !A.out; debt -= W.DT){ if (demo) W.pilot(A); W.tick(A); }
+    sailJudge();
+    if (A.out){
+      haptic(A.out === "ok" ? "success" : "error");
+      if (A.out === "ok" && !demo) ghost = bestWay(A.i);
+      return sailGo(A.out === "ok" ? "end" : "hit");
+    }
+    sailDraw(); sailHint();
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}
+const pressed = (id, i) => [...$(id).children].forEach((b, k) => { const on = String(k === i); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); });
+function sailHint(){
+  const [a, b] = W.say(A, quizOn(A.first ? W.Q.gybe : W.Q.turn));
+  text("title", a); text("note", b);
+  text("jibBtn", t(A.furl >= 1 ? "mobFurled" : A.furling ? "mobFurling" : "mobFurl"));
+  if (demo){                         // кнопки повторяют руки образцового рулевого
+    const e = Math.atan2(Math.sin(A.hold - A.psi), Math.cos(A.hold - A.psi)) / BOAT.DEG;
+    pressed("wheel", 1 + (A.helm || (Math.abs(e) < 8 ? 0 : Math.sign(e)))); pressed("sheet", A.sheet ? 0 : 1); pressed("furl", A.furling ? 0 : -1);
+  }
+}
+// парус линией от мачты или штага: d — угол от диаметрали, l — длина, пузо по ветру
+function cloth(x, d, l, full){
+  const a = d * BOAT.DEG, ex = -l * Math.cos(a), ey = l * Math.sin(a), b = full ? .16 * l * (d < 0 ? -1 : 1) : 0;
+  return `M${x} 0Q${(x + ex / 2 + b * Math.sin(a)).toFixed(2)} ${(ey / 2 + b * Math.cos(a)).toFixed(2)} ${(x + ex).toFixed(2)} ${ey.toFixed(2)}`;
+}
+function sailDraw(){
+  const end = sailStep === "end", r = W.rel(A), f = frame([[A.x, A.y], [A.px, A.py], ...(end ? [...A.trail, ...ghost] : [])], 7.5);
+  if (!f) return;
+  const { z, X, Y, at } = f, m = A.sail.m, j = A.sail.j, R = 30 * z;
+  set("trail", { d: f.way(A.trail) }); set("ghost", { d: end ? f.way(ghost) : "" });
+  // отсюда к человеку приходят бейдевиндом, 42…78° к ветру
+  const cone = k => { const q = d => (+X(A.px) + R * Math.sin(k * d * BOAT.DEG)).toFixed(1) + " " + (+Y(A.py) + R * Math.cos(d * BOAT.DEG)).toFixed(1); return `M${X(A.px)} ${Y(A.py)}L${q(42)}A${R.toFixed(1)} ${R.toFixed(1)} 0 0 ${k > 0 ? 0 : 1} ${q(78)}Z`; };
+  set("zones", { d: sailStep === "sail" && A.tack0 ? cone(1) + cone(-1) : "" });
+  set("boat", { transform: at(A.x, A.y) + ` rotate(${(A.psi / BOAT.DEG).toFixed(1)}) scale(${Math.max(z, 3.4).toFixed(2)})` });
+  set("sail", { d: cloth(1.2, m.d, 5, !m.luff), "stroke-dasharray": m.luff ? ".7 .5" : "none" });
+  set("jib", { d: A.furl < 1 ? cloth(5.1, j.d, 4.4 * (1 - A.furl), true) : "", stroke: A.sail.back ? "var(--man)" : "var(--text)" });
+  set("man", { transform: at(A.px, A.py) }); vis("man", true); vis("ring", false); vis("mark", false); vis("prop", false);
+  const a = W.twa(A);
+  text("clock", Math.floor(A.time / 60) + ":" + String(Math.floor(A.time % 60)).padStart(2, "0"));
+  text("dist", t("mobDist", { m: Math.round(r.d) })); text("course", t(W.course(a)) + " " + Math.round(Math.abs(a)) + "°"); text("speed", t("mobKn", { k: num(W.kn(A)) }));
+  set("map", { "aria-label": [$("dist"), $("course"), $("speed")].map(e => e.textContent).join(". ") });
+}
+function sailPanel(){
+  const on = sailStep === "sail", end = sailStep === "end", idle = sailStep === "intro", name = t(W.STARTS[A.i].n);
+  text("phase", (A.i + 1) + " / 3 · " + name + (demo ? " · " + t("mobShow") : ""));
+  show("mode", idle); if (idle) MODES();
+  for (const id of ["opts", "helm"]) show(id, false);
+  show("deck", on); show("course", true); show("more", !on); show("main", !on); show("report", end);
+  show("saved", end && !demo && !seenDemo); show("foot", idle || end); $("redo").style.visibility = idle ? "hidden" : "visible";
+  $("words").className = on ? "sailing steady" : "sailing"; $("note").hidden = false;
+  if (on){
+    pick("wheel", [[-1, "mobLeft"], [0, "mobMid"], [1, "mobRight"]], A.helm, v => W.setHelm(A, v));
+    pick("sheet", [[1, "mobIn"], [0, "mobOut"]], A.sheet, v => W.setMain(A, v));
+    const b = document.createElement("button"); b.type = "button"; b.id = "jibBtn"; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => { W.furl(A); haptic("light"); b.setAttribute("aria-pressed", "true"); }; $("furl").replaceChildren(b);
+    for (const x of $("deck").querySelectorAll("button")) x.disabled = demo;
+    return sailHint();
+  }
+  if (idle){ text("title", t("mobSailFell")); text("note", t("mobSailIntro", { c: name.toLowerCase() })); }
+  if (sailStep === "hit"){ text("title", t("mobHit")); text("note", W.failText(A)); }
+  if (end){ text("title", t(demo ? "mobShown" : "mobAside", { t: $("clock").textContent })); text("note", t(demo ? "mobShownNote" : "mobAsideNote")); $("report").replaceChildren(...W.report(A).map(q => li(q[1], q[0]))); }
+  text("main", t(idle ? "mobStart" : demo ? "mobMyTurn" : "mobAgain")); $("main").onclick = () => sailBegin(false);
+}
+$("demo").onclick = () => sailBegin(true);
+$("other").onclick = () => { course = (course + 1) % W.STARTS.length; sailIntro(); };
 
 function theme(){
   // вне Telegram SDK всегда отвечает «light», поэтому там слушаем систему
@@ -250,7 +382,7 @@ function theme(){
   document.documentElement.classList.toggle("lite", lite);
 }
 if (window.Icons) Icons.hydrate();
-$("redo").setAttribute("aria-label", t("mobAgain")); $("redo").onclick = intro;
+$("redo").setAttribute("aria-label", t("mobAgain")); $("redo").onclick = restart;
 theme();
 if (tg && tg.onEvent) tg.onEvent("themeChanged", theme);
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", theme);

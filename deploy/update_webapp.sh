@@ -156,6 +156,7 @@ cp -f "$SRC/konspekt_pl_data.js" "$DST/konspekt_pl_data.js"
 cp -f "$SRC/lights_data.js"   "$DST/lights_data.js"   # огни судов (COLREG)
 cp -f "$SRC/encounters_data.js" "$DST/encounters_data.js" # сцены и расчёт расхождения
 cp -f "$SRC/mob_data.js"     "$DST/mob_data.js"     # человек за бортом: действия и подход
+cp -f "$SRC/mob_sail_data.js" "$DST/mob_sail_data.js" # он же под парусом: силы парусов и подсказки
 cp -f "$SRC/radio_data.js"   "$DST/radio_data.js"   # вызов по рации: сцены и порядок
 cp -f "$SRC/where_data.js"   "$DST/where_data.js"   # «Где мы?»: сцены и расчёт
 cp -f "$SRC/boat.js"         "$DST/boat.js"         # физика яхты: швартовка и человек за бортом

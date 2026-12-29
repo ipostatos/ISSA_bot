@@ -68,5 +68,50 @@ ok(s0.out === null, "первые метры не судим");
 for (let i = 0; i < 8 / M.DT; i++) M.tick(s0);
 ok(Math.abs(M.rel(s0).d - 31) < 4, `через 10 с до человека ${M.rel(s0).d.toFixed(0)} м, на экране обещано 26 пути`);
 
+// ───── Под парусом: быстрый возврат (mob_sail_data.js)
+const W = require("./mob_sail_data.js");
+for (const q of Object.values(W.Q)) ok(ids.has(q) && !qs.includes(q), `вопрос ${q} есть в банке и не повторяет моторные`);
+const run = (s, f, sec = 170) => { while (!s.out && s.time < sec) { f(s); W.tick(s); } return s; };
+const wrap = (a) => ((a + 180) % 360 + 360) % 360 - 180;
+// образцовый рулевой, чьи нажатия (лево/прямо/право, грот, стаксель) доходят с задержкой
+function late(i, delay, gust, nojib) {
+  const s = W.begin(i, gust), queue = []; let next = 0;
+  return run(s, () => {
+    if (s.time >= next) {
+      next = s.time + delay;
+      const keep = [s.helm, s.hold, s.sheet, s.furling];
+      W.pilot(s);
+      const e = wrap((s.hold - s.psi) * 180 / Math.PI);
+      queue.push([next, s.helm || (Math.abs(e) < 7 ? 0 : Math.sign(e)), s.sheet, s.furling && !nojib]);
+      [s.helm, s.hold, s.sheet, s.furling] = keep;
+    }
+    while (queue.length && queue[0][0] <= s.time) {
+      const [, h, sheet, f] = queue.shift();
+      if (h !== s.helm) W.setHelm(s, h);
+      if (sheet !== s.sheet) W.setMain(s, sheet);
+      if (f) W.furl(s);
+    }
+  });
+}
+for (const i of [0, 1, 2]) {
+  const b = W.best(i);
+  ok(b.out === "ok" && b.far < 45 && b.tacks === 1 && b.gybes === 1 && !b.crash && b.first === "luff", `курс ${i}: образцовый возврат`);
+  ok(W.report(b).every((q) => q[0]), `курс ${i}: в разборе образца нет ошибок`);
+  let good = 0, far = 0, time = 0;
+  for (const d of [0.4, 0.8]) for (const g of [0, 20, 50, 80]) { const s = late(i, d, g); if (s.out === "ok") good++; far = Math.max(far, s.far); time = Math.max(time, s.time); }
+  console.log(`  парус, курс ${i}: ${good}/8, дальше всего ${Math.round(far)} м, самый долгий ${Math.round(time)} с`);
+  ok(good === 8, `курс ${i}: возврат по силам человеку`);
+  ok(late(i, 0.4, 0, true).out !== "ok", `курс ${i}: с неубранным стакселем не остановиться`);
+  // увалиться с потравленным гротом: первая реакция неверна, гик перелетает
+  const s = W.begin(i, 0); W.setMain(s, 0); W.setHelm(s, -s.home);
+  run(s, () => {}, 60);
+  ok(s.first === "bear" && s.crash > 0 && W.report(s)[0][0] === false, `курс ${i}: увалился: ${s.first}, гик ${s.crash}`);
+  const n = run(W.begin(i, 0), () => {}, 25);
+  ok(n.first === "late" && !n.out, `курс ${i}: бездействие`);
+  // пока ответ засчитывается, его не подсказывают
+  const q = W.begin(i, 0), says = W.say(q, true).join(" ");
+  ok(!/к ветру/i.test(says) && /к ветру/i.test(W.say(q, false).join(" ")), "подсказка до первой реакции");
+}
+
 console.log(fails ? `MOB PROBLEM (${fails})` : "MOB OK");
 process.exit(fails ? 1 : 0);

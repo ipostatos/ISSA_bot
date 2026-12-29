@@ -66,7 +66,7 @@ if [ -d "$DST" ]; then
     fi
   }
   for f in index.html quiz.html book.html reader.html weather.html exam_pl.html \
-           encounters.html encounters_data.js mob.html mob_data.js boat.js radio.html radio_data.js where.html where_data.js \
+           encounters.html encounters_data.js mob.html mob_data.js mob_sail_data.js boat.js radio.html radio_data.js where.html where_data.js \
            radio/call-1.mp3 radio/call-2.mp3 radio/call-3.mp3 radio/call-4.mp3 radio/coast-mayday.mp3 radio/coast-panpan.mp3 \
            quiz_data.js zeglarz_data.js sternik_data.js \
            dock.html dock3d/ui.js dock3d/scene.js dock3d/coast.js dock3d/finish.js dock3d/model.js dock3d/helm.js dock3d/sea.js dock3d/harbor.js dock3d/lines.js dock3d/dynamics.js \
