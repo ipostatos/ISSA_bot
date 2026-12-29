@@ -117,6 +117,7 @@ cp -f "$SRC/lights.html"     "$DST/lights.html"   # бонус: огни суд�
 cp -f "$SRC/encounters.html" "$DST/encounters.html" # тренажёр: расхождение по COLREG
 cp -f "$SRC/mob.html"        "$DST/mob.html"      # тренажёр: человек за бортом
 cp -f "$SRC/radio.html"      "$DST/radio.html"    # тренажёр: вызов по рации
+cp -f "$SRC/where.html"      "$DST/where.html"    # тренажёр: счисление, течение, пеленги
 mkdir -p "$DST/radio"
 cp -f "$SRC/radio/"*.mp3     "$DST/radio/"        # его озвучка, лежит в репозитории
 cp -f "$SRC/buoys.html"      "$DST/buoys.html"    # бонус: буи IALA (проблески)
@@ -156,6 +157,7 @@ cp -f "$SRC/lights_data.js"   "$DST/lights_data.js"   # огни судов (COL
 cp -f "$SRC/encounters_data.js" "$DST/encounters_data.js" # сцены и расчёт расхождения
 cp -f "$SRC/mob_data.js"     "$DST/mob_data.js"     # человек за бортом: действия и подход
 cp -f "$SRC/radio_data.js"   "$DST/radio_data.js"   # вызов по рации: сцены и порядок
+cp -f "$SRC/where_data.js"   "$DST/where_data.js"   # «Где мы?»: сцены и расчёт
 cp -f "$SRC/boat.js"         "$DST/boat.js"         # физика яхты: швартовка и человек за бортом
 cp -f "$SRC/buoys_data.js"    "$DST/buoys_data.js"    # буи IALA
 cp -f "$SRC/shapes_data.js"   "$DST/shapes_data.js"   # дневные знаки + флаги МСС
