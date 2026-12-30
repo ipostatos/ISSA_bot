@@ -17,7 +17,7 @@
 <script src="icons.js?v=3"></script>
 <script src="boat.js?v=1"></script>
 <script src="mob_data.js?v=1"></script>
-<script src="mob_sail_data.js?v=1"></script>
+<script src="mob_sail_data.js?v=2"></script>
 <style>
   :root{ --sea:#10283b; --grid:#1b3950; --me:#7cc0f5; --man:#ff9d4d; --yes:#6fd896; --no:#ff9a90 }
   .lite{ --sea:#d6e7f1; --grid:#c1d8e6; --me:#1767a6; --man:#c2410c; --yes:#1f6b3c; --no:#a32a22 }
@@ -298,8 +298,8 @@ function sailBegin(show){
 function sailJudge(){
   if (demo || seenDemo) return;
   if (A.first) grade(W.Q.turn, A.first === "luff");
-  // гик засчитываем, только если грот травили: иначе выбирать было нечего
-  if (A.gybes && A.eased) grade(W.Q.gybe, !A.crash);
+  // гик засчитываем, только если грот травили до фордевинда: иначе выбирать было нечего
+  if (A.gybeOk !== null) grade(W.Q.gybe, A.gybeOk);
 }
 function sailLoop(){
   cancelAnimationFrame(raf);

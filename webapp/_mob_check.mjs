@@ -106,6 +106,12 @@ for (const i of [0, 1, 2]) {
   const s = W.begin(i, 0); W.setMain(s, 0); W.setHelm(s, -s.home);
   run(s, () => {}, 60);
   ok(s.first === "bear" && s.crash > 0 && W.report(s)[0][0] === false, `курс ${i}: увалился: ${s.first}, гик ${s.crash}`);
+  // q-027: судим первый фордевинд, и только если грот травили до него
+  const gybe = () => { const m = W.begin(i, 0); W.setMain(m, 0); W.setMain(m, 1); run(m, W.pilot); return m; };
+  const calm = W.begin(i, 0); run(calm, (m) => { W.pilot(m); if (m.gybes) W.setMain(m, 0); });
+  ok(calm.gybes && calm.eased && calm.gybeOk === null, `курс ${i}: грот травили только после фордевинда, вопрос не засчитан`);
+  ok(gybe().gybeOk === true, `курс ${i}: грот травили и выбрали до фордевинда: верно`);
+  ok(s.gybeOk === false, `курс ${i}: фордевинд с потравленным гротом: ошибка`);
   const n = run(W.begin(i, 0), () => {}, 25);
   ok(n.first === "late" && !n.out, `курс ${i}: бездействие`);
   // пока ответ засчитывается, его не подсказывают

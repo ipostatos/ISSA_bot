@@ -50,7 +50,7 @@ function begin(i, gust) {
   const p = STARTS[i].psi * R, u = STARTS[i].u;
   const s = { i, x: 0, y: 0, psi: p, u, v: 0, r: 0, thr: [0, 0], thrT: [0, 0], rud: 0, rudT: 0, keyDiff: 0, thrusterDir: 0, hull: HULL,
     windKn: WIND, windDir: 0, curKn: 0, curDir: 0, gust: gust || 0, lines: [], helm: 0, hold: p, sheet: 1, furl: 0, furling: false,
-    time: 0, far: 0, out: null, trail: [], tack0: null, tacks: 0, gybes: 0, crash: 0, crashT: 0, eased: false, first: null, psi0: p, back: false };
+    time: 0, far: 0, out: null, trail: [], tack0: null, tacks: 0, gybes: 0, crash: 0, crashT: 0, eased: false, gybeOk: null, first: null, psi0: p, back: false };
   s.px = -5 * Math.cos(p) - 2 * Math.sin(p); s.py = -5 * Math.sin(p) + 2 * Math.cos(p);
   s.side = Math.sign(twa(s)); s.jib = s.side > 0 ? -1 : 1; s.home = s.side;
   s.motion = { gust: 0.12, fx: 0, fy: 0, moment: 0, advance(S) { const f = sails(S); S.sail = f; this.fx = f.fx; this.fy = f.fy - 5200 * S.u * S.v; this.moment = f.mom + 4.6 * 700 * S.u * Math.abs(S.u) * Math.sin(S.rud); } };
@@ -73,7 +73,7 @@ function tick(s) {
   if (!s.first) { const p = wrap((s.psi - s.psi0) / R) * s.home; s.first = p > 12 ? "luff" : p < -12 ? "bear" : s.time > 20 ? "late" : null; }
   const a = twa(s), sd = Math.sign(a);
   if (sd !== s.side && Math.abs(a) > 3 && Math.abs(a) < 177) {
-    if (Math.abs(a) < 90) s.tacks++; else { s.gybes++; if (!s.sheet) { s.crash++; s.crashT = s.time; } }
+    if (Math.abs(a) < 90) s.tacks++; else { if (!s.gybes && s.eased) s.gybeOk = !!s.sheet; s.gybes++; if (!s.sheet) { s.crash++; s.crashT = s.time; } }
     s.side = sd; if (!s.tack0) s.tack0 = { t: s.time, how: Math.abs(a) < 90 ? "tack" : "gybe" };
   }
   let r = rel(s); const L = HULL.L / 2, B = HULL.B / 2;
