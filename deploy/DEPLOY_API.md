@@ -10,7 +10,7 @@ https://<домен-mini-app>/api/*   → этот API (127.0.0.1:4100)
 
 > ⚠️ Блоки других сайтов в Caddyfile на этом сервере не трогаем.
 
-Синхронизируются `issa_srs_v1`, `issa_progress_v1`, `issa_pl_progress_v1` и `issa_quiz_session_v1`. Подлинность
+Синхронизируются `issa_srs_v1`, `issa_progress_v1` и `issa_pl_progress_v1`. Подлинность
 пользователя — по Telegram `initData` (HMAC), `user_id` берётся только оттуда.
 BOT_TOKEN — из общего `/opt/issa-bot/.env`.
 
